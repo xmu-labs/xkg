@@ -19,9 +19,9 @@ export type CaptureProgress =
 
 const EMPTY = "—";
 
-/** Newest first by a YYYY-MM-DD field; ties keep file order. */
+/** Newest first by a YYYY-MM-DD field; on a tie the later row wins, since both files are appended to. */
 const newest = <T>(rows: T[], date: (r: T) => string): T[] =>
-  rows.map((r, i) => ({ r, i })).sort((a, b) => date(b.r).localeCompare(date(a.r)) || a.i - b.i).map((x) => x.r);
+  rows.map((r, i) => ({ r, i })).sort((a, b) => date(b.r).localeCompare(date(a.r)) || b.i - a.i).map((x) => x.r);
 
 export function captureProgress(row: CaptureRow, handoffs: HandoffRow[], ledger: string | null): CaptureProgress {
   const name = captureName(row.filename);

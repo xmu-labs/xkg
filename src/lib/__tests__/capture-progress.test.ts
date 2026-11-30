@@ -27,6 +27,13 @@ describe("captureProgress", () => {
     expect(captureProgress(row("2026-11-01-route.md"), [], LEDGER)).toEqual({ step: "applied", commit: "9b8c7d6", repo: null });
   });
 
+  // Regression: Codex review on PR #218 — two applies on the same day showed the older commit
+  // protects: on a date tie the later ledger row (appended last) wins; fails_when: the first row of the day shows; no_claim: time of day
+  it("takes the later row when two applies share a date", () => {
+    const sameDay = LEDGER + "| 2026-11-25 | 2026-11-01-route.md | aaaa111bbbb | src/router.ts |\n";
+    expect(captureProgress(row("2026-11-01-route.md"), [], sameDay)).toMatchObject({ commit: "aaaa111" });
+  });
+
   // protects: a ledger row without a commit still reads as applied; fails_when: a dash shows as a commit; no_claim: apply_capture
   it("says applied with no commit when the ledger has none", () => {
     expect(captureProgress(row("2026-11-02-nocommit.md"), [], LEDGER)).toEqual({ step: "applied", commit: null, repo: null });
