@@ -171,8 +171,8 @@ async function handleGet(req: NextRequest): Promise<NextResponse> {
   ${hidden("code_challenge_method", p.codeChallengeMethod)}
   ${hidden("resource", p.resource)}
   <div style="display:flex;gap:10px;">
-    <button type="submit" name="action" value="deny" style="flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:0.9rem;cursor:pointer;">Deny</button>
-    <button type="submit" name="action" value="approve" style="flex:2;padding:12px;border-radius:10px;border:none;background:var(--btn);color:var(--btn-fg);font-weight:600;font-size:0.9rem;cursor:pointer;">Approve</button>
+    <button type="submit" name="action" value="deny" style="flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:0.9rem;cursor:pointer;">Deny</button>
+    <button type="submit" name="action" value="approve" style="flex:2;padding:12px;border-radius:12px;border:none;background:var(--btn);color:var(--btn-fg);font-weight:600;font-size:0.9rem;cursor:pointer;">Approve</button>
   </div>
   ${legal}
 </form>

@@ -141,13 +141,16 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-h1, h2, h3 {
-  font-family: var(--font-display);
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
+/* In the base layer, so utilities (eyebrow, wordmark) win over the heading defaults. */
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
 
-p { text-wrap: pretty; }
+  p { text-wrap: pretty; }
+}
 
 @utility wordmark {
   font-family: var(--font-display);
