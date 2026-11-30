@@ -36,7 +36,7 @@ function deps(over: Partial<SignInDeps> = {}): SignInDeps {
       slept.push(ms);
     },
     log: (line) => out.push(line),
-    label: "sophs-mac",
+    label: "work-laptop",
     ...over,
   };
 }
@@ -54,7 +54,7 @@ describe("browserSignIn", () => {
     polls = [{ status: "pending" }, { status: "approved", api_key: "xkg_m" }];
     const res = await browserSignIn(deps());
     expect(res).toEqual({ ok: true, key: "xkg_m" });
-    expect(calls[0]).toEqual({ url: "https://xkg.xmu.sh/api/cli-login/start", body: { label: "sophs-mac" } });
+    expect(calls[0]).toEqual({ url: "https://xkg.xmu.sh/api/cli-login/start", body: { label: "work-laptop" } });
     expect(calls.slice(1).every((c) => c.url === "https://xkg.xmu.sh/api/cli-login/poll" && (c.body as { device_code: string }).device_code === "dc")).toBe(true);
     expect(opened).toEqual([START.verification_uri_complete]);
     expect(out.join("\n")).toContain("BCDF-GHJK");

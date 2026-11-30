@@ -25,7 +25,7 @@ source_id: src-5db1590923fb
 A definition of done for an AI feature should combine system-focused evals with explicit customer outcomes.
 
 ## Where it applies
-**Possible fit** · xmu-labs/xmu-monorepo · from file names, not yet checked in your code · map from 2026-10-30 (7ca84b0)
+**Possible fit** · acme/app · from file names, not yet checked in your code · map from 2026-10-30 (7ca84b0)
 - \`packages/eval/scenarios/core.json\`
 - \`packages/eval/src/config.ts\`: shares names with the capture: \`EvalPlanEntry\` · After: evals name the outcome they move
 Also fits: xmu-labs/xkg (Possible fit)
@@ -103,7 +103,7 @@ describe("parseCaptureFile", () => {
   it("reads where it applies, with an optional Impact per file; an old After line is read as a legacy Impact", () => {
     expect(d.where).toEqual({
       fit: "Possible fit",
-      repo: "xmu-labs/xmu-monorepo",
+      repo: "acme/app",
       files: [
         { path: "packages/eval/scenarios/core.json" },
         { path: "packages/eval/src/config.ts", why: "shares names with the capture: `EvalPlanEntry`", impact: "evals name the outcome they move", legacy: true },
