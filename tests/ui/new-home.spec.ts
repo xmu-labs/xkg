@@ -119,6 +119,25 @@ test("a capture from the bottom bar shows on top with Hand off and Open", async 
   await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(3);
 });
 
+// Regression: Codex review on PR #219 — the second capture kept the first one's handoff state
+test("a second capture gets its own Hand off, not the first one's", async ({ page }) => {
+  const first = { ...WORST_CAPTURE, filename: "2026-10-29-first.md", handoff: { repo: WORST_CAPTURE.where.repo, since: "2026-10-29" } };
+  const second = { ...WORST_CAPTURE, filename: "2026-10-29-second.md" };
+  const answers = [first, second];
+  await page.route("**/api/capture", (r) => r.fulfill({ json: answers.shift() }));
+  await open(page);
+  const box = page.getByRole("textbox", { name: "Content to capture" });
+  const card = page.getByTestId("just-captured");
+  await box.fill("one");
+  await page.getByRole("button", { name: "Capture" }).tap();
+  await expect(card.getByTestId("handoff-chip")).toHaveText("Sent");
+  await box.fill("two");
+  await page.getByRole("button", { name: "Capture" }).tap();
+  await expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/knowledge/2026-10-29-second");
+  await expect(card.getByRole("button", { name: "Hand off to your coding agent" })).toBeVisible();
+  await expect(card.getByTestId("handoff-chip")).toHaveCount(0);
+});
+
 test("a failed capture says why and keeps what was pasted", async ({ page }) => {
   await page.route("**/api/capture", (r) => r.fulfill({ status: 500, json: { error: "Model unavailable" } }));
   await open(page);

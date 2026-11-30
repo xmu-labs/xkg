@@ -172,7 +172,8 @@ export default function NewHome() {
         <PolicyNotice />
         <BudgetBanner user={me?.githubUsername} provider={me?.llmProvider} />
 
-        {just && tab === "all" && <JustCaptured captured={just} />}
+        {/* Keyed: a second capture gets a fresh Hand off (its repo and rows), not the first one's. */}
+        {just && tab === "all" && <JustCaptured key={just.filename} captured={just} />}
 
         {loadError && <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{loadError}</p>}
         {!rows && !loadError && <p className="text-sm" style={{ color: "var(--fg-muted)" }}>Loading…</p>}
