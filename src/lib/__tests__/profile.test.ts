@@ -8,7 +8,7 @@ import {
 
 describe("validateDisplayName", () => {
   it("accepts a normal name", () => {
-    expect(validateDisplayName("Soph")).toBeNull();
+    expect(validateDisplayName("Ana")).toBeNull();
   });
 
   it("rejects empty", () => {
@@ -32,6 +32,6 @@ describe("validateAvatarData", () => {
 
 describe("githubAvatarUrl", () => {
   it("points at the GitHub avatar CDN shape", () => {
-    expect(githubAvatarUrl("Soph20")).toContain("github.com/Soph20.png");
+    expect(githubAvatarUrl("octocat")).toContain("github.com/octocat.png");
   });
 });
