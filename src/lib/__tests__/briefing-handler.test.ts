@@ -165,7 +165,6 @@ describe("handleBriefing with no repo, task or project (a chat app)", () => {
 
   // Regression: ISSUE-001 — the list showed the INDEX slug, which read_capture can't open
   // Found by /qa on 2026-11-01
-  // Report: /mnt/project-files/qa/2026-11-01-xkg-124-chat-briefing/qa-report-mcp-briefing-2026-11-01.md
   it("names each capture by the filename read_capture opens", async () => {
     files["INDEX.md"] = CHAT_INDEX;
     const text = await handleBriefing(user, {});
@@ -176,7 +175,6 @@ describe("handleBriefing with no repo, task or project (a chat app)", () => {
 
   // Regression: ISSUE-002 — a failed GitHub read was shown as an empty inbox
   // Found by /qa on 2026-11-01
-  // Report: /mnt/project-files/qa/2026-11-01-xkg-124-chat-briefing/qa-report-mcp-briefing-2026-11-01.md
   it("lets a failed GitHub read surface as an error, not an empty inbox", async () => {
     readFileStrict.mockRejectedValueOnce(new Error("GitHub read of INDEX.md failed (HTTP 403)"));
     await expect(handleBriefing(user, {})).rejects.toThrow("HTTP 403");

@@ -7,6 +7,8 @@ import { PROVIDERS, type LlmProvider as Provider } from "@/lib/providers";
 import { speedRow } from "@/lib/model-speed";
 import CodeRepos from "./CodeRepos";
 import AiSpend from "./AiSpend";
+import { money, type SpendSummary } from "@/lib/spend-format";
+import { setNewLayout, useNewLayout } from "@/lib/new-layout";
 import { ALWAYS_ON_APPS, ALWAYS_ON_LINE } from "@/lib/always-on-line";
 
 /** Dispatch on window to open the drawer on Settings. */
@@ -186,6 +188,7 @@ export default function SettingsDrawer({
   const [theme, setTheme] = useState<Theme>(() =>
     typeof document === "undefined" ? "dark" : readTheme(),
   );
+  const newLayout = useNewLayout();
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -381,6 +384,19 @@ export default function SettingsDrawer({
     cleanup();
     if (window.history.state?.xkgDrawer) router.replace(href);
     else router.push(href);
+  }
+
+  /** Opens Settings scrolled to one section (the new layout's menu links there). */
+  function openSettingsAt(id: string) {
+    setView("settings");
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+  }
+
+  /** The home swaps its whole screen, so the menu closes first and the layout changes once it's gone. */
+  function chooseLayout(on: boolean) {
+    if (on === newLayout) return;
+    close();
+    window.setTimeout(() => setNewLayout(on), SHEET_OUT_MS);
   }
 
   function chooseTheme(next: Theme) {
@@ -730,40 +746,49 @@ export default function SettingsDrawer({
                   <span className="block text-xs truncate" style={{ color: "var(--fg-muted)" }}>{me ? `@${me.githubUsername}` : ""}</span>
                 </span>
               </button>
-              <ul className="stack-1">
-                {MENU_PAGES.map((p) => (
-                  <li key={p.href}>
-                    <Link
-                      href={p.href}
-                      onClick={(e) => go(e, p.href)}
-                      aria-current={pathname === p.href ? "page" : undefined}
-                      className="flex flex-col justify-center min-h-12 px-3 py-2 rounded-xl"
-                      style={{ color: "var(--fg)", background: pathname === p.href ? "var(--gold-faint)" : undefined }}
-                    >
-                      <span className="text-[15px] font-medium">{p.label}</span>
-                      {p.hint && <span className="text-xs" style={{ color: "var(--fg-muted)" }}>{p.hint}</span>}
-                    </Link>
+              {newLayout ? (
+                <NewMenuLinks pathname={pathname} go={go} openSettingsAt={openSettingsAt} />
+              ) : (
+                <ul className="stack-1">
+                  {MENU_PAGES.map((p) => (
+                    <li key={p.href}>
+                      <Link
+                        href={p.href}
+                        onClick={(e) => go(e, p.href)}
+                        aria-current={pathname === p.href ? "page" : undefined}
+                        className="flex flex-col justify-center min-h-12 px-3 py-2 rounded-xl"
+                        style={{ color: "var(--fg)", background: pathname === p.href ? "var(--gold-faint)" : undefined }}
+                      >
+                        <span className="text-[15px] font-medium">{p.label}</span>
+                        {p.hint && <span className="text-xs" style={{ color: "var(--fg-muted)" }}>{p.hint}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                  <li>
+                    <button type="button" onClick={() => setView("settings")}
+                      className="w-full flex items-center min-h-12 px-3 py-2 rounded-xl text-left text-[15px] font-medium"
+                      style={{ color: "var(--fg)" }}>
+                      Settings
+                    </button>
                   </li>
-                ))}
-                <li>
-                  <button type="button" onClick={() => setView("settings")}
-                    className="w-full flex items-center min-h-12 px-3 py-2 rounded-xl text-left text-[15px] font-medium"
-                    style={{ color: "var(--fg)" }}>
-                    Settings
-                  </button>
-                </li>
-              </ul>
+                </ul>
+              )}
               {me?.knowledgeRepo && (
                 <p className="mt-auto pt-6 px-3 text-xs leading-relaxed wrap-anywhere" style={{ color: "var(--fg-muted)" }}>
                   Stored in your GitHub repo<br />
-                  <span style={{ color: "var(--fg)" }}>{me.knowledgeRepo}</span>
+                  {newLayout ? (
+                    <a href={`https://github.com/${me.knowledgeRepo}`} target="_blank" rel="noopener noreferrer"
+                      className="underline underline-offset-2" style={{ color: "var(--fg)" }}>{me.knowledgeRepo} ↗</a>
+                  ) : (
+                    <span style={{ color: "var(--fg)" }}>{me.knowledgeRepo}</span>
+                  )}
                 </p>
               )}
             </nav>
             ) : (
             <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 stack-8">
               {/* 1. Account */}
-              <section>
+              <section id="settings-top">
                 <SectionLabel>Account</SectionLabel>
                 <div className="rounded-2xl p-4 stack-4" style={CARD_STYLE}>
                   <div className="flex items-center gap-3">
@@ -854,7 +879,7 @@ export default function SettingsDrawer({
               </section>
 
               {/* 2. Credentials */}
-              <section>
+              <section id="settings-connect" className="scroll-mt-4">
                 <SectionLabel>Credentials</SectionLabel>
                 <div className="rounded-2xl p-4 stack-5" style={CARD_STYLE}>
                   <div>
@@ -1003,7 +1028,7 @@ export default function SettingsDrawer({
 
               {/* 3. AI model */}
               {me?.llmProvider && (
-              <section>
+              <section id="settings-ai-model" className="scroll-mt-4">
                 <SectionLabel>AI model</SectionLabel>
                 <div className="rounded-2xl p-4 stack-5" style={CARD_STYLE}>
                   <div>
@@ -1211,7 +1236,9 @@ export default function SettingsDrawer({
               )}
 
               {/* Code repos */}
-              <CodeRepos cardStyle={CARD_STYLE} inputClass={INPUT_CLASS} />
+              <div id="settings-code-repos" className="scroll-mt-4">
+                <CodeRepos cardStyle={CARD_STYLE} inputClass={INPUT_CLASS} />
+              </div>
 
               {/* 4. System */}
               <section>
@@ -1240,6 +1267,33 @@ export default function SettingsDrawer({
                         );
                       })}
                     </div>
+                  </div>
+                  <div>
+                    <p className="card-title mb-2" style={{ color: "var(--fg)" }}>Layout</p>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Layout">
+                      {([[false, "Current"], [true, "New"]] as const).map(([value, label]) => {
+                        const active = newLayout === value;
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => chooseLayout(value)}
+                            aria-pressed={active}
+                            className="rounded-xl py-2 text-sm font-medium"
+                            style={{
+                              background: active ? "var(--gold)" : "transparent",
+                              color: active ? "var(--btn-fg)" : "var(--fg)",
+                              border: `1px solid ${active ? "var(--gold)" : "var(--gold-mid)"}`,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs leading-relaxed mt-1.5" style={{ color: "var(--fg-muted)" }}>
+                      Try the new layout: your captures and the paste box on one screen. Saved in this browser only.
+                    </p>
                   </div>
                   <div style={{ borderTop: "1px solid var(--gold-faint)", paddingTop: 16 }}>
                     <p className="card-title" style={{ color: "var(--fg)" }}>Version</p>
@@ -1340,5 +1394,84 @@ export default function SettingsDrawer({
         </div>
       )}
     </>
+  );
+}
+
+const MENU_ROW = "flex items-center gap-3 min-h-12 px-3 py-2 rounded-xl text-left text-[15px] font-medium w-full";
+const ICONS: Record<string, string> = {
+  knowledge: "M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z",
+  rules: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  connect: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  repos: "M8 8l-4 4 4 4M16 8l4 4-4 4",
+  spend: "M12 3v18M17 7H9.5a2.5 2.5 0 0 0 0 5h5a2.5 2.5 0 0 1 0 5H7",
+  settings: "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+};
+function Icon({ name }: { name: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0" style={{ color: "var(--fg-muted)" }}>
+      {name === "settings" && <circle cx="12" cy="12" r="3" />}
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/**
+ * The new layout's menu: one home (Your knowledge), Rules for your AI, then
+ * what used to sit deep in Settings, under "Your AI": connecting it, code
+ * repos and spend. Counts load when the menu opens and stay hidden on failure.
+ */
+function NewMenuLinks({ pathname, go, openSettingsAt }: {
+  pathname: string | null;
+  go: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
+  openSettingsAt: (id: string) => void;
+}) {
+  const [repos, setRepos] = useState<number | null>(null);
+  const [spend, setSpend] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetch("/api/code-repos")
+      .then(async (res) => (res.ok ? ((await res.json()) as { repos?: unknown[] }) : null))
+      .then((d) => { if (live && Array.isArray(d?.repos)) setRepos(d.repos.length); })
+      .catch(() => undefined);
+    void fetch("/api/spend")
+      .then(async (res) => (res.ok ? ((await res.json()) as { month?: SpendSummary }) : null))
+      .then((d) => { if (live && d?.month && d.month.calls > 0 && d.month.unpricedCalls < d.month.calls) setSpend(`${money(d.month.costUsd)} this month`); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+
+  const page = (href: string, icon: string, label: string) => (
+    <li>
+      <Link href={href} onClick={(e) => go(e, href)} aria-current={pathname === href ? "page" : undefined}
+        className={MENU_ROW} style={{ color: "var(--fg)", background: pathname === href ? "var(--gold-faint)" : undefined }}>
+        <Icon name={icon} />{label}
+      </Link>
+    </li>
+  );
+  const setting = (id: string, icon: string, label: string, value: string | null) => (
+    <li>
+      <button type="button" onClick={() => openSettingsAt(id)} className={MENU_ROW} style={{ color: "var(--fg)" }}>
+        <Icon name={icon} /><span className="min-w-0">{label}</span>
+        {value && <span className="ml-auto shrink-0 text-[13px] font-normal tabular-nums" style={{ color: "var(--fg-muted)" }}>{value}</span>}
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="stack-5">
+      <ul className="stack-1">
+        {page("/", "knowledge", "Your knowledge")}
+        {page("/rules", "rules", "Rules for your AI")}
+      </ul>
+      <div className="stack-1">
+        <p className="eyebrow px-3" style={{ color: "var(--fg-muted)" }}>Your AI</p>
+        <ul className="stack-1">
+          {setting("settings-connect", "connect", "Connect your AI", null)}
+          {setting("settings-code-repos", "repos", "Code repos", repos === null ? null : String(repos))}
+          {setting("settings-ai-model", "spend", "AI spend", spend)}
+        </ul>
+      </div>
+      <ul>{setting("settings-top", "settings", "Settings", null)}</ul>
+    </div>
   );
 }

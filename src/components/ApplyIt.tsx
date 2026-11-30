@@ -87,9 +87,42 @@ const NOTE = "Matched by file names. Your coding agent checks the code.";
  * there is neither.
  */
 export default function ApplyIt({ where, advice, handoff, explain, style }: ApplyItProps) {
-  const needs = Boolean(explain && where?.files.some((f) => !f.impact || f.legacy));
+  if (!where && !advice) return null;
+  const tone = where ? FIT_TONE[where.fit] : null;
+  return (
+    <div
+      data-testid="apply-it"
+      data-reveal
+      className="apply-it rounded-2xl p-4 stack-3"
+      data-tone={tone ?? undefined}
+      style={style}
+    >
+      <p className="eyebrow" style={{ color: "var(--gold)" }}>Apply it</p>
+      {where ? (
+        <>
+          <p className="text-sm leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span data-testid="fit" className="fit-pill">{where.fit}</span>
+            <span className="min-w-0" style={{ color: "var(--fg-muted)" }}>in {where.repo}</span>
+          </p>
+          <ApplyFiles where={where} explain={explain} />
+          {handoff && <HandOff {...handoff} />}
+          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>{NOTE}</p>
+        </>
+      ) : (
+        <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>{advice}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The suggested files with Why and Impact, the "Why and how" ask, and the
+ * repos it also fits. Shared by the Apply it card and the new layout's trail.
+ */
+export function ApplyFiles({ where, explain }: { where: ApplyItWhere; explain?: ApplyItProps["explain"] }) {
+  const needs = Boolean(explain && where.files.some((f) => !f.impact || f.legacy));
   // Old "After" lines were already paid for once: rewrite them without a tap.
-  const stale = Boolean(where?.files.some((f) => f.legacy));
+  const stale = Boolean(where.files.some((f) => f.legacy));
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   // After one answer, files still without Impact get the button even on a Strong fit.
   const [answered, setAnswered] = useState(false);
@@ -117,59 +150,38 @@ export default function ApplyIt({ where, advice, handoff, explain, style }: Appl
     }
   }, [auto]);
 
-  if (!where && !advice) return null;
-  const tone = where ? FIT_TONE[where.fit] : null;
   return (
-    <div
-      data-testid="apply-it"
-      data-reveal
-      className="apply-it rounded-2xl p-4 stack-3"
-      data-tone={tone ?? undefined}
-      style={style}
-    >
-      <p className="eyebrow" style={{ color: "var(--gold)" }}>Apply it</p>
-      {where ? (
-        <>
-          <p className="text-sm leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span data-testid="fit" className="fit-pill">{where.fit}</span>
-            <span className="min-w-0" style={{ color: "var(--fg-muted)" }}>in {where.repo}</span>
-          </p>
-          <ul className="stack-3">
-            {where.files.map((f) => (
-              <li key={f.path} className="stack-1 text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>
-                <code className="code-chip inline-block max-w-full self-start break-all">{f.path}</code>
-                {f.why && <p>{f.impact ? <><b className="font-medium" style={{ color: "var(--fg)" }}>Why:</b> </> : null}{withCode(f.why)}</p>}
-                {f.impact && <p><b className="font-medium" style={{ color: "var(--fg)" }}>Impact:</b> {withCode(f.impact)}</p>}
-              </li>
-            ))}
-          </ul>
-          {needs && state === "loading" && (
-            <p role="status" className="text-sm" style={{ color: "var(--fg-muted)" }}>Writing why and impact…</p>
-          )}
-          {needs && state === "failed" && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>Couldn&apos;t explain these files.</p>
-              <button type="button" onClick={run} className="min-h-11 text-sm font-medium" style={{ color: "var(--gold)" }}>
-                Try again
-              </button>
-            </div>
-          )}
-          {needs && state === "idle" && (!(explain?.auto || stale) || answered) && (
-            <button type="button" onClick={run} className="btn-secondary inline-flex items-center min-h-11 px-4 rounded-xl text-sm font-medium">
-              Why and how
-            </button>
-          )}
-          {where.also && where.also.length > 0 && (
-            <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>
-              Also fits: {where.also.map((a) => `${a.repo} (${a.fit})`).join(", ")}
-            </p>
-          )}
-          {handoff && <HandOff {...handoff} />}
-          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>{NOTE}</p>
-        </>
-      ) : (
-        <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>{advice}</p>
-      )}
-    </div>
+    <>
+    <ul className="stack-3">
+      {where.files.map((f) => (
+        <li key={f.path} className="stack-1 text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>
+          <code className="code-chip inline-block max-w-full self-start break-all">{f.path}</code>
+          {f.why && <p>{f.impact ? <><b className="font-medium" style={{ color: "var(--fg)" }}>Why:</b> </> : null}{withCode(f.why)}</p>}
+          {f.impact && <p><b className="font-medium" style={{ color: "var(--fg)" }}>Impact:</b> {withCode(f.impact)}</p>}
+        </li>
+      ))}
+    </ul>
+    {needs && state === "loading" && (
+      <p role="status" className="text-sm" style={{ color: "var(--fg-muted)" }}>Writing why and impact…</p>
+    )}
+    {needs && state === "failed" && (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>Couldn&apos;t explain these files.</p>
+        <button type="button" onClick={run} className="min-h-11 text-sm font-medium" style={{ color: "var(--gold)" }}>
+          Try again
+        </button>
+      </div>
+    )}
+    {needs && state === "idle" && (!(explain?.auto || stale) || answered) && (
+      <button type="button" onClick={run} className="btn-secondary inline-flex items-center min-h-11 px-4 rounded-xl text-sm font-medium">
+        Why and how
+      </button>
+    )}
+    {where.also && where.also.length > 0 && (
+      <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>
+        Also fits: {where.also.map((a) => `${a.repo} (${a.fit})`).join(", ")}
+      </p>
+    )}
+    </>
   );
 }

@@ -122,6 +122,28 @@ describe("GET /api/captures", () => {
     const res = await list.GET(req("/api/captures"));
     expect(await res.json()).toEqual({ captures: [] });
   });
+
+  // protects: each row says how far it got, from one read each of HANDOFFS.md and APPLIED.md; fails_when: progress is missing or comes from the wrong capture; no_claim: the rules (capture-progress tests)
+  it("adds each row's progress from HANDOFFS.md and APPLIED.md", async () => {
+    files.set("HANDOFFS.md", { content: "| capture | repo | kind | files | fit | status | since | source |\n|---|---|---|---|---|---|---|---|\n| inbox/2026-10-28-llm-memory.md | o/app | code | src/a.ts | Strong fit | pending | 2026-11-28 | auto |\n", sha: "h" });
+    files.set("APPLIED.md", { content: "| Date | Capture | Commit | Target |\n| --- | --- | --- | --- |\n| 2026-11-01 | 2026-10-20-old-post.md | 3f9a2c1d00 | — |\n", sha: "a" });
+    const res = await list.GET(req("/api/captures"));
+    const body = await res.json() as { captures: Array<{ filename: string; progress: unknown }> };
+    expect(body.captures.map((c) => c.progress)).toEqual([
+      { step: "handoff", repo: "o/app", status: "pending", since: "2026-11-28", fit: "Strong fit" },
+      { step: "applied", commit: "3f9a2c1", repo: null },
+    ]);
+  });
+
+  // protects: the list still loads when HANDOFFS.md or APPLIED.md can't be read; fails_when: a failed side read turns the list into an error; no_claim: GitHub errors on INDEX.md (below)
+  it("lists without progress when the side files can't be read", async () => {
+    down.add("HANDOFFS.md");
+    down.add("APPLIED.md");
+    const res = await list.GET(req("/api/captures"));
+    expect(res.status).toBe(200);
+    const body = await res.json() as { captures: Array<{ progress: unknown }> };
+    expect(body.captures.map((c) => c.progress)).toEqual([null, null]);
+  });
 });
 
 describe("POST /api/captures/archive", () => {
