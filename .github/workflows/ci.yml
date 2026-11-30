@@ -35,6 +35,28 @@ jobs:
             exit 1
           fi
 
+      # Tests, fixtures and docs use made-up data (CONTRIBUTING.md). This keeps
+      # internal paths and the words in the PRIVATE_WORDS secret (names, private
+      # repo names; comma or newline separated) out of tracked files. The words
+      # live in a secret so the list itself isn't published. Forks don't get
+      # secrets, so there only the path check runs.
+      - name: No personal data or internal paths
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: |
+          found=$(git grep -nIE '/mnt/project-files|claude\.ai/code/session_' -- . ':!.github/workflows/ci.yml' || true)
+          words=$(printf '%s' "$PRIVATE_WORDS" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -v '^$' || true)
+          if [ -n "$words" ]; then
+            hits=$(git grep -nIiF -f <(printf '%s\n' "$words") -- . ':!package-lock.json' | cut -d: -f1,2 || true)
+            [ -n "$hits" ] && found="$found"$'\n'"$hits (matches a word in PRIVATE_WORDS)"
+          fi
+          found=$(printf '%s' "$found" | sed '/^$/d')
+          if [ -n "$found" ]; then
+            echo "::error::Personal data or an internal path is in tracked files:"
+            echo "$found"
+            exit 1
+          fi
+
       # Scans every commit, not only the current tree: a token committed and
       # deleted later is still public in history. Pinned and checksum-verified
       # rather than a third-party action, which needs a paid licence for
