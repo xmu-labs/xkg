@@ -46,7 +46,7 @@ export function weeklyApplyStats(content: string, today: string, weeks: number):
     cursor.setUTCDate(cursor.getUTCDate() - 7);
   }
 
-  for (const row of parseRows(content)) {
+  for (const row of parseLedgerRows(content)) {
     const week = byWeek.get(weekStart(row.date));
     if (!week) continue;
     week.applied++;
@@ -56,7 +56,7 @@ export function weeklyApplyStats(content: string, today: string, weeks: number):
 }
 
 /** Data rows of the ledger table; the header and separator rows have no date and are skipped. */
-function parseRows(content: string): Array<{ date: string; capture: string; commit: string }> {
+export function parseLedgerRows(content: string): Array<{ date: string; capture: string; commit: string }> {
   const rows = [];
   for (const line of content.split("\n")) {
     const cells = splitRow(line.trim());
@@ -83,7 +83,7 @@ export function splitRow(line: string): string[] {
 /** True when the ledger already has a row for this capture and commit (short and full shas match). */
 export function ledgerHasCommit(content: string, capture: string, commit: string): boolean {
   const sha = commit.toLowerCase();
-  return parseRows(content).some((r) => {
+  return parseLedgerRows(content).some((r) => {
     const rowSha = r.commit.toLowerCase();
     return r.capture === capture && r.commit !== EMPTY && (rowSha.startsWith(sha) || sha.startsWith(rowSha));
   });
