@@ -7,6 +7,7 @@ import { PROVIDERS, type LlmProvider as Provider } from "@/lib/providers";
 import { speedRow } from "@/lib/model-speed";
 import CodeRepos from "./CodeRepos";
 import AiSpend from "./AiSpend";
+import { setNewLayout, useNewLayout } from "@/lib/new-layout";
 import { ALWAYS_ON_APPS, ALWAYS_ON_LINE } from "@/lib/always-on-line";
 
 /** Dispatch on window to open the drawer on Settings. */
@@ -186,6 +187,7 @@ export default function SettingsDrawer({
   const [theme, setTheme] = useState<Theme>(() =>
     typeof document === "undefined" ? "dark" : readTheme(),
   );
+  const newLayout = useNewLayout();
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -381,6 +383,13 @@ export default function SettingsDrawer({
     cleanup();
     if (window.history.state?.xkgDrawer) router.replace(href);
     else router.push(href);
+  }
+
+  /** The home swaps its whole screen, so the menu closes first and the layout changes once it's gone. */
+  function chooseLayout(on: boolean) {
+    if (on === newLayout) return;
+    close();
+    window.setTimeout(() => setNewLayout(on), SHEET_OUT_MS);
   }
 
   function chooseTheme(next: Theme) {
@@ -1240,6 +1249,33 @@ export default function SettingsDrawer({
                         );
                       })}
                     </div>
+                  </div>
+                  <div>
+                    <p className="card-title mb-2" style={{ color: "var(--fg)" }}>Layout</p>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Layout">
+                      {([[false, "Current"], [true, "New"]] as const).map(([value, label]) => {
+                        const active = newLayout === value;
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => chooseLayout(value)}
+                            aria-pressed={active}
+                            className="rounded-xl py-2 text-sm font-medium"
+                            style={{
+                              background: active ? "var(--gold)" : "transparent",
+                              color: active ? "var(--btn-fg)" : "var(--fg)",
+                              border: `1px solid ${active ? "var(--gold)" : "var(--gold-mid)"}`,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs leading-relaxed mt-1.5" style={{ color: "var(--fg-muted)" }}>
+                      Try the new layout: your captures and the paste box on one screen. Saved in this browser only.
+                    </p>
                   </div>
                   <div style={{ borderTop: "1px solid var(--gold-faint)", paddingTop: 16 }}>
                     <p className="card-title" style={{ color: "var(--fg)" }}>Version</p>
