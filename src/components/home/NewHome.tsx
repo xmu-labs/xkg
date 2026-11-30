@@ -6,6 +6,7 @@ import SettingsDrawer, { type Me } from "@/components/SettingsDrawer";
 import PolicyNotice from "@/components/PolicyNotice";
 import BudgetBanner from "@/components/BudgetBanner";
 import HandOff from "@/components/HandOff";
+import UseItWhenBackfill from "@/components/UseItWhenBackfill";
 import type { CaptureRow } from "@/lib/captures";
 import type { CaptureProgress } from "@/lib/capture-progress";
 import type { WeekStats } from "@/lib/ledger";
@@ -171,6 +172,7 @@ export default function NewHome() {
       <main className="flex-1 px-4 pt-1 pb-4 stack-3">
         <PolicyNotice />
         <BudgetBanner user={me?.githubUsername} provider={me?.llmProvider} />
+        <UseItWhenBackfill />
 
         {/* Keyed: a second capture gets a fresh Hand off (its repo and rows), not the first one's. */}
         {just && tab === "all" && <JustCaptured key={just.filename} captured={just} />}
