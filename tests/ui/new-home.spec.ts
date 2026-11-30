@@ -147,6 +147,22 @@ test("a failed capture says why and keeps what was pasted", async ({ page }) => 
   await expect(page.getByRole("textbox", { name: "Content to capture" })).toHaveValue("some notes");
 });
 
+test("the new home offers Add lines for older captures", async ({ page }) => {
+  const bodies: unknown[] = [];
+  await page.route("**/api/captures/use-it-when", async (r) => {
+    const body = r.request().postDataJSON() as { estimate?: boolean };
+    if (body.estimate) return r.fulfill({ json: { captures: 7, usd: 0.012, reasoning: false, scope: "7:o/r" } });
+    bodies.push(body);
+    return r.fulfill({ json: { written: 6, skipped: 1, none: 0, failed: 0, next: null, total: 7 } });
+  });
+  await open(page);
+  const card = page.getByRole("region", { name: "Use it when lines" });
+  await expect(card.getByText("About $0.01 on your AI key.", { exact: false })).toBeVisible();
+  await card.getByRole("button", { name: "Add lines" }).tap();
+  await expect(card.getByRole("status")).toHaveText("Done. 6 lines added.");
+  expect(bodies).toEqual([{}]);
+});
+
 test("nothing scrolls sideways at 320 px with worst-case rows", async ({ page }) => {
   await open(page);
   await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(3);
