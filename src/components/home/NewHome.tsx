@@ -7,6 +7,10 @@ import PolicyNotice from "@/components/PolicyNotice";
 import BudgetBanner from "@/components/BudgetBanner";
 import HandOff from "@/components/HandOff";
 import UseItWhenBackfill from "@/components/UseItWhenBackfill";
+import ModelHint from "@/components/ModelHint";
+import type { CaptureUsage } from "@/lib/capture-stats";
+import { flagNotes, useSourceCheck } from "./source-check";
+import { useNewVersion } from "./version-check";
 import type { CaptureRow } from "@/lib/captures";
 import type { CaptureProgress } from "@/lib/capture-progress";
 import type { WeekStats } from "@/lib/ledger";
@@ -17,8 +21,8 @@ import { SPEND_CHANGED_EVENT } from "@/lib/spend-format";
 import { TRY_AGAIN, captureHref, post, shortDate } from "@/app/knowledge/ui";
 
 /**
- * The new layout's home (behind "Try the new layout"): your captures are the
- * page and the paste box is a bar at the bottom. Each row says how far the
+ * The home: your captures are the page and the paste box is a bar at the
+ * bottom. Each row says how far the
  * capture got; Archive and Delete sit in its ⋯ menu. A fresh capture shows
  * on top with Hand off and Open.
  *
@@ -34,6 +38,8 @@ interface Captured {
   filename: string;
   where?: WhereCard;
   handoff?: { repo: string; since?: string };
+  /** The model and its token counts; older servers don't send it. */
+  usage?: CaptureUsage;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -50,6 +56,13 @@ const STAGE_LABELS: Record<CaptureStage, string> = {
 const TONE_COLOR: Record<RowTone, string> = { done: "var(--fit-strong)", waiting: "var(--fit-possible)", muted: "var(--fg-muted)" };
 const LINE = "1px solid var(--gold-faint)";
 
+const TABS: readonly Tab[] = ["all", "applied", "archived"];
+/** The tab in the address (?tab=applied), so a link or Back lands on it; "All" otherwise. */
+function tabFromAddress(): Tab {
+  const t = new URLSearchParams(window.location.search).get("tab");
+  return TABS.includes(t as Tab) ? (t as Tab) : "all";
+}
+
 const isApplied = (r: Row) => r.status === "applied" || r.progress?.step === "applied";
 
 export default function NewHome() {
@@ -64,6 +77,8 @@ export default function NewHome() {
   const [error, setError] = useState("");
   const [errorAction, setErrorAction] = useState<ErrorLink | null>(null);
   const [just, setJust] = useState<Captured | null>(null);
+  const checks = useSourceCheck();
+  const newVersion = useNewVersion();
 
   /** Applies a GET /api/captures answer: rows, a sign-in redirect, or the error. */
   async function applyList(res: Response) {
@@ -72,6 +87,7 @@ export default function NewHome() {
     if (!res.ok || !data.captures) throw new Error(data.error ?? TRY_AGAIN);
     setRows(data.captures);
     setLoadError("");
+    setTab((t) => (t === "all" ? tabFromAddress() : t));
   }
   const listFailed = (err: unknown) => setLoadError(err instanceof Error ? err.message : TRY_AGAIN);
   const loadList = () => fetch("/api/captures").then(applyList).catch(listFailed);
@@ -101,7 +117,7 @@ export default function NewHome() {
       setJust(data);
       setContent("");
       setStatus("idle");
-      setTab("all");
+      pickTab("all");
       void loadList();
     } catch (err) {
       setError(err instanceof Error ? err.message : CAPTURE_FAILED);
@@ -132,6 +148,17 @@ export default function NewHome() {
     setRows((list) => (list ?? []).flatMap((r) => (r.filename !== filename ? [r] : to ? [{ ...r, status: to }] : [])));
   }
 
+  function pickTab(t: Tab) {
+    setTab(t);
+    window.history.replaceState(window.history.state, "", t === "all" ? "/" : `/?tab=${t}`);
+  }
+
+  /** Captures with a source-check note, so a screen reader hears that notes arrived. */
+  const noted = useMemo(
+    () => (rows ?? []).filter((r) => r.status === "inbox" && flagNotes(checks[r.filename]).length > 0).length,
+    [rows, checks],
+  );
+
   const thisWeek = weeks?.[0];
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "all", label: rows ? `All ${counts.all}` : "All" },
@@ -140,7 +167,17 @@ export default function NewHome() {
   ];
 
   return (
-    <div className="min-h-dvh flex flex-col max-w-xl mx-auto wrap-anywhere" data-layout="new">
+    <>
+    {newVersion && (
+      <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+        style={{ background: "var(--bg)", borderBottom: LINE }}>
+        <span style={{ color: "var(--fg-muted)" }}>A new version is available.</span>
+        <button onClick={() => window.location.reload()} className="text-sm font-medium shrink-0" style={{ color: "var(--gold)" }}>
+          Refresh now
+        </button>
+      </div>
+    )}
+    <div className="min-h-dvh flex flex-col max-w-xl mx-auto wrap-anywhere" data-layout="new" style={newVersion ? { paddingTop: "2.75rem" } : undefined}>
       <header className="px-4 pt-6 pb-2 stack-3.5">
         <div className="flex items-center gap-2.5">
           <h1 className="wordmark text-[22px]" style={{ color: "var(--fg)" }}>xkg</h1>
@@ -148,7 +185,7 @@ export default function NewHome() {
             <span className="text-sm" style={{ color: "var(--fg-muted)" }}>{thisWeek.applied} applied this week</span>
           )}
           <div className="ml-auto shrink-0">
-            <SettingsDrawer me={me} onMe={setMe} newVersionAvailable={false} />
+            <SettingsDrawer me={me} onMe={setMe} newVersionAvailable={newVersion} />
           </div>
         </div>
         <div role="tablist" aria-label="Captures" className="flex gap-1.5">
@@ -157,7 +194,7 @@ export default function NewHome() {
               key={t.id}
               role="tab"
               aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => pickTab(t.id)}
               className="min-h-9 px-3.5 rounded-full text-sm font-medium"
               style={tab === t.id
                 ? { background: "var(--gold-faint)", color: "var(--fg)", border: "1px solid var(--gold-low)" }
@@ -175,7 +212,7 @@ export default function NewHome() {
         <UseItWhenBackfill />
 
         {/* Keyed: a second capture gets a fresh Hand off (its repo and rows), not the first one's. */}
-        {just && tab === "all" && <JustCaptured key={just.filename} captured={just} />}
+        {just && tab === "all" && <JustCaptured key={just.filename} captured={just} me={me} onMe={setMe} />}
 
         {loadError && <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{loadError}</p>}
         {!rows && !loadError && <p className="text-sm" style={{ color: "var(--fg-muted)" }}>Loading…</p>}
@@ -186,8 +223,12 @@ export default function NewHome() {
               : tab === "applied" ? "Nothing applied yet. Your coding agent marks a capture applied when it uses it." : "No archived captures."}
           </p>
         )}
+        <p role="status" className="sr-only">{noted > 0 ? `Source check: ${noted} ${noted === 1 ? "capture has" : "captures have"} a note.` : ""}</p>
         <ul data-testid="capture-list" className="flex flex-col">
-          {shown.map((r, i) => <CaptureRowItem key={r.filename} row={r} last={i === shown.length - 1} onMoved={moved} />)}
+          {shown.map((r, i) => (
+            <CaptureRowItem key={r.filename} row={r} last={i === shown.length - 1} onMoved={moved}
+              notes={r.status === "inbox" ? flagNotes(checks[r.filename]) : []} />
+          ))}
         </ul>
       </main>
 
@@ -206,9 +247,12 @@ export default function NewHome() {
             onClick={() => void capture()}
             disabled={!content.trim() || status === "loading"}
             aria-busy={status === "loading"}
-            className="btn-primary shrink-0 min-h-11 px-4 rounded-xl font-semibold text-[15px] disabled:cursor-not-allowed"
+            className="btn-primary shrink-0 min-h-11 w-32 px-3 rounded-xl font-semibold text-[15px] disabled:cursor-not-allowed"
           >
-            {status === "loading" ? <span aria-live="polite">{STAGE_LABELS[stage ?? "extracting"]}</span> : "Capture"}
+            {/* Fixed width: the label changes, the button doesn't move. Only the switch into loading animates. */}
+            {status === "loading"
+              ? <span data-label="loading" key="loading" aria-live="polite">{STAGE_LABELS[stage ?? "extracting"]}</span>
+              : <span data-label="idle" key="idle">Capture</span>}
           </button>
         </div>
         {status === "error" && (
@@ -219,6 +263,7 @@ export default function NewHome() {
         )}
       </div>
     </div>
+    </>
   );
 }
 
@@ -237,7 +282,12 @@ function StatusLine({ progress }: { progress: CaptureProgress | undefined }) {
   );
 }
 
-function CaptureRowItem({ row, last, onMoved }: { row: Row; last: boolean; onMoved: (filename: string, to: "archived" | null) => void }) {
+function CaptureRowItem({ row, last, notes, onMoved }: {
+  row: Row;
+  last: boolean;
+  notes: string[];
+  onMoved: (filename: string, to: "archived" | null) => void;
+}) {
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -310,6 +360,7 @@ function CaptureRowItem({ row, last, onMoved }: { row: Row; last: boolean; onMov
         {title}
       </Link>
       <StatusLine progress={row.progress} />
+      {notes.map((n) => <p key={n} className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>{n}</p>)}
       {confirming && (
         <div className="flex gap-2 pt-1">
           <button onClick={() => void act("delete")} disabled={busy} aria-busy={busy}
@@ -323,15 +374,15 @@ function CaptureRowItem({ row, last, onMoved }: { row: Row; last: boolean; onMov
   );
 }
 
-function JustCaptured({ captured }: { captured: Captured }) {
+function JustCaptured({ captured, me, onMe }: { captured: Captured; me: Me | null; onMe: (me: Me) => void }) {
   const { capture, filename, where } = captured;
   const fit = where?.repo ? where : null;
   const file = fit?.files[0];
   return (
-    <article data-testid="just-captured" className="rounded-2xl p-4 stack-3 min-w-0"
+    <article data-testid="just-captured" data-reveal className="rounded-2xl p-4 stack-3 min-w-0"
       style={{ background: "var(--card-bg)", border: "1px solid var(--gold-mid)" }}>
       <p role="status" className="flex items-center gap-2 text-[13px]" style={{ color: "var(--fg-muted)" }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--fit-strong)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="saved-pop" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--fit-strong)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M20 6 9 17l-5-5" />
         </svg>
         Just captured{capture.inferredType ? ` · ${typeLabel(capture.inferredType)}` : ""}
@@ -357,6 +408,8 @@ function JustCaptured({ captured }: { captured: Captured }) {
           />
         </div>
       )}
+      {/* A faster model, only after a slow capture */}
+      {captured.usage && me && <ModelHint usage={captured.usage} me={me} onMe={onMe} />}
       <Link href={captureHref(filename)} className="btn-secondary min-h-11 rounded-xl text-sm font-medium grid place-items-center">
         Open
       </Link>

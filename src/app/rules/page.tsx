@@ -9,8 +9,8 @@ import type { CaptureRow } from "@/lib/captures";
 import { TRY_AGAIN } from "@/app/knowledge/ui";
 
 /**
- * Rules for your AI on a page of its own, so the new layout's menu can reach
- * it (it also stays at the bottom of Your knowledge). Tags come from the
+ * Rules for your AI on a page of its own, so the menu can reach
+ * it. Tags come from the
  * captures list, most used first.
  */
 export default function RulesPage() {

@@ -1,8 +1,9 @@
 import { test, expect, signIn, openMenu } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// Your knowledge page: the human decisions that used to be MCP tools (archive,
-// delete, check links, rules per tag, weekly applies), where the human is.
+// Your knowledge on the home (XKG-248: the only layout): the source check's
+// notes, archive from a row, old /knowledge links, the capture page, and the
+// "Use it when" backfill card.
 
 const LONG = "2026-10-24-why-retrieval-augmented-generation-pipelines-fail-in-production-a-field-guide.md";
 const CAPTURES = [
@@ -21,75 +22,30 @@ async function open(page: Page) {
   await signIn(page);
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: CAPTURES } }));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
-  await page.goto("/knowledge");
+  await page.goto("/");
 }
 
-test("the menu on home goes to Your knowledge, and back to Capture", async ({ page }) => {
+test("old /knowledge links land on the home, on the same tab", async ({ page }) => {
   await signIn(page);
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: CAPTURES } }));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
-  await page.goto("/");
-  await openMenu(page);
-  await page.getByRole("dialog").getByRole("link", { name: /Your knowledge/ }).tap();
-  await expect(page).toHaveURL(/\/knowledge$/);
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
-  await openMenu(page);
-  await expect(page.getByRole("dialog").getByRole("link", { name: /Your knowledge/ })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("dialog").getByRole("link", { name: "Capture", exact: true }).tap();
+  await page.goto("/knowledge");
   await expect(page).toHaveURL(/\/$/);
-  // The menu replaces its own history entry, so Back steps through pages, not menus.
-  await page.goBack();
-  await expect(page).toHaveURL(/\/knowledge$/);
-});
-
-test("the inbox lists its captures, and the weekly applies show", async ({ page }) => {
-  await open(page);
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
-  await expect(page.getByText("3 applied this week, 2 with a commit")).toBeVisible();
-  const list = page.getByTestId("capture-list");
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("tab", { name: "Applied" }).tap();
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByText("Route by cost.")).toBeVisible();
-});
-
-test("archive takes a capture out of the inbox", async ({ page }) => {
-  await open(page);
-  const sent: unknown[] = [];
-  await page.route("**/api/captures/archive", async (r) => {
-    sent.push(r.request().postDataJSON());
-    await r.fulfill({ json: { ok: true } });
-  });
-  const row = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Memory goes into the prompt" });
-  await row.getByRole("button", { name: "Archive" }).tap();
+  await expect(page.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/knowledge?tab=applied");
+  await expect(page).toHaveURL(/\/\?tab=applied$/);
+  await expect(page.getByRole("tab", { name: /^Applied/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(1);
-  expect(sent).toEqual([{ filename: "2026-10-28-llm-memory.md" }]);
-  await page.getByRole("tab", { name: "Archived" }).tap();
-  await expect(page.getByTestId("capture-list").getByText("Memory goes into the prompt")).toBeVisible();
+  await expect(page.getByTestId("capture-list").getByText("Route by cost.")).toBeVisible();
 });
-
-test("delete asks first, then removes the capture for good", async ({ page }) => {
-  await open(page);
-  const sent: unknown[] = [];
-  await page.route("**/api/captures/delete", async (r) => {
-    sent.push(r.request().postDataJSON());
-    await r.fulfill({ json: { ok: true } });
-  });
-  const row = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Memory goes into the prompt" });
-  await row.getByRole("button", { name: "Delete" }).tap();
-  expect(sent).toEqual([]);
-  await row.getByRole("button", { name: "Delete for good" }).tap();
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(1);
-  expect(sent).toEqual([{ filename: "2026-10-28-llm-memory.md" }]);
-});
-
 test("a failed archive says why and keeps the capture", async ({ page }) => {
   await open(page);
   await page.route("**/api/captures/archive", (r) => r.fulfill({ status: 404, json: { error: "That capture isn't in your inbox anymore." } }));
   const row = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Memory goes into the prompt" });
-  await row.getByRole("button", { name: "Archive" }).tap();
+  await row.getByRole("button", { name: /More actions/ }).tap();
+  await row.getByRole("menuitem", { name: "Archive" }).tap();
   await expect(row.getByRole("alert")).toHaveText("That capture isn't in your inbox anymore.");
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(3);
 });
 
 test("a capture whose source is offline gets a reassuring note, without any tap", async ({ page }) => {
@@ -103,7 +59,7 @@ test("a capture whose source is offline gets a reassuring note, without any tap"
     ],
     total: 2, next: null,
   } }));
-  await page.goto("/knowledge");
+  await page.goto("/");
   await expect(page.getByRole("button", { name: /Check/ })).toHaveCount(0);
   const list = page.getByTestId("capture-list");
   const row = list.getByRole("listitem").filter({ hasText: "Most failures" });
@@ -111,26 +67,6 @@ test("a capture whose source is offline gets a reassuring note, without any tap"
   await expect(row.getByText("The AI wasn't sure about this one. Worth a quick read.")).toBeVisible();
   await expect(list.getByRole("listitem").filter({ hasText: "Memory goes into the prompt" }).getByText("offline")).toHaveCount(0);
   await expect(page.getByText(/need a look|not checked yet/)).toHaveCount(0);
-});
-
-test("make rules turns a tag into rules", async ({ page }) => {
-  await open(page);
-  const sent: unknown[] = [];
-  await page.route("**/api/rules", async (r) => {
-    sent.push(r.request().postDataJSON());
-    await r.fulfill({ json: { topic: "llm", rules: ["Keep memory small.", "Route by cost."] } });
-  });
-  await page.getByLabel("Tag").selectOption("llm");
-  await page.getByRole("button", { name: "Make rules" }).tap();
-  await expect(page.getByText("Keep memory small.")).toBeVisible();
-  expect(sent).toEqual([{ tag: "llm" }]);
-});
-
-test("Your knowledge has no sideways scroll at 320 px", async ({ page }) => {
-  await open(page);
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(2);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBe(0);
 });
 
 test("the source check walks every page by itself, following the last checked capture", async ({ page }) => {
@@ -153,13 +89,14 @@ test("the source check walks every page by itself, following the last checked ca
     }
     await r.fulfill({ json: { results: [{ filename: many[20]!.filename, status: "stale", httpStatus: 404, reason: "" }], total: 21, next: null, last: null } });
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const last = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Capture number 20." });
   await expect(last.getByText("The original page is offline", { exact: false })).toBeVisible();
   expect(bodies).toEqual([{}, { after: many[19]!.filename }]);
   await expect(page.getByRole("status")).toHaveText("Source check: 1 capture has a note.");
   // Archiving a noted capture takes its note out of the count.
-  await last.getByRole("button", { name: "Archive" }).tap();
+  await last.getByRole("button", { name: /More actions/ }).tap();
+  await last.getByRole("menuitem", { name: "Archive" }).tap();
   await expect(page.getByRole("status")).toHaveText("");
 });
 
@@ -182,18 +119,18 @@ test("when the hourly quota runs out, the next visit carries on where the check 
     }
     return r.fulfill({ json: { results: [{ filename: many[20]!.filename, status: "stale", httpStatus: 404, reason: "" }], total: 21, next: null, last: null } });
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   await expect.poll(() => bodies.length).toBe(2);
   await expect(page.getByText("offline", { exact: false })).toHaveCount(0);
   // The quota resets; the next visit resumes after capture 19 and finishes.
   quotaLeft = 1;
-  await page.goto("/knowledge");
+  await page.goto("/");
   const last = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Capture number 20." });
   await expect(last.getByText("The original page is offline", { exact: false })).toBeVisible();
   expect(bodies).toEqual([{}, { after: many[19]!.filename }, { after: many[19]!.filename }]);
   // A finished pass starts from the top next time.
   quotaLeft = 5;
-  await page.goto("/knowledge");
+  await page.goto("/");
   await expect.poll(() => bodies.length).toBe(5);
   expect(bodies[3]).toEqual({});
 });
@@ -204,10 +141,10 @@ test("a 401 from the source check does not send the user to login", async ({ pag
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
   let checked = false;
   await page.route("**/api/captures/check", (r) => { checked = true; return r.fulfill({ status: 401, json: { error: "Unauthorized" } }); });
-  await page.goto("/knowledge");
+  await page.goto("/");
   await expect.poll(() => checked).toBe(true);
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(2);
-  await expect(page).toHaveURL(/\/knowledge$/);
+  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(3);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("a failed source check shows nothing", async ({ page }) => {
@@ -216,30 +153,12 @@ test("a failed source check shows nothing", async ({ page }) => {
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
   let checked = false;
   await page.route("**/api/captures/check", (r) => { checked = true; return r.fulfill({ status: 500, json: { error: "boom" } }); });
-  await page.goto("/knowledge");
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(2);
+  await page.goto("/");
+  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(3);
   await expect.poll(() => checked).toBe(true);
   // Next's route announcer is an empty alert; a shown error would have text.
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.getByText("offline", { exact: false })).toHaveCount(0);
-});
-
-test("make rules uses a tag that still exists after its last capture is deleted", async ({ page }) => {
-  await open(page);
-  await page.route("**/api/captures/delete", (r) => r.fulfill({ json: { ok: true } }));
-  const sent: unknown[] = [];
-  await page.route("**/api/rules", async (r) => {
-    sent.push(r.request().postDataJSON());
-    await r.fulfill({ json: { topic: "llm", rules: ["Keep memory small."] } });
-  });
-  await page.getByLabel("Tag").selectOption("memory");
-  const row = page.getByTestId("capture-list").getByRole("listitem").filter({ hasText: "Memory goes into the prompt" });
-  await row.getByRole("button", { name: "Delete" }).tap();
-  await row.getByRole("button", { name: "Delete for good" }).tap();
-  await expect(page.getByTestId("capture-list").getByRole("listitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "Make rules" }).tap();
-  await expect(page.getByText("Keep memory small.")).toBeVisible();
-  expect(sent).toEqual([{ tag: "llm" }]);
 });
 
 // The capture page: tap a card to read the whole capture again.
@@ -280,13 +199,14 @@ test("tapping a card opens the whole capture", async ({ page }) => {
   await page.getByTestId("capture-list").getByRole("link").filter({ hasText: "Most failures" }).tap();
   await expect(page).toHaveURL(new RegExp(`/knowledge/${LONG.replace(/\.md$/, "")}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Why RAG pipelines fail");
+  await page.getByText("2 takeaways").tap();
   await expect(page.getByText("Measure recall@k before tuning prompts.")).toBeVisible();
   // No Quote card: quotes stay in the file and in the evidence.
   await expect(page.getByText("Retrieval is the bottleneck.")).toHaveCount(0);
   await expect(page.getByText(/^Quotes?$/)).toHaveCount(0);
-  await expect(page.getByTestId("apply-it")).toContainText("recall is checked before prompts");
-  await expect(page.getByTestId("apply-it").getByTestId("fit")).toHaveText("Possible fit");
-  await expect(page.getByText("In your code", { exact: true })).toHaveCount(0);
+  const matched = page.getByTestId("trail").locator(":scope > li").nth(1);
+  await expect(matched).toContainText("Possible fit");
+  await expect(matched).toContainText("recall is checked before prompts");
   // The menu is on a capture page too.
   await page.getByRole("button", { name: "Menu" }).tap();
   await expect(page.getByRole("dialog").getByRole("link", { name: /Your knowledge/ })).toBeVisible();
@@ -309,16 +229,15 @@ test("a capture page has no sideways scroll at 320 px", async ({ page }) => {
   expect(overflow).toBe(0);
 });
 
-test("a link to memory opens that capture, and Back returns to its tab", async ({ page }) => {
+test("a link to memory opens that capture, and Back goes home", async ({ page }) => {
   await openDetail(page);
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
   await page.getByTestId("links").getByRole("link", { name: /Memory goes into the prompt/ }).tap();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("LLM memory");
-  await expect(page.getByTestId("applied")).toContainText("3f9a2c1");
+  await expect(page.getByTestId("trail").locator(":scope > li").nth(3)).toContainText("3f9a2c1");
   await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
   await page.getByRole("link", { name: "← Your knowledge" }).tap();
-  await expect(page).toHaveURL(/\/knowledge\?tab=applied$/);
-  await expect(page.getByRole("tab", { name: /Applied/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("browser Back from a capture keeps the tab you were on", async ({ page }) => {
@@ -327,10 +246,11 @@ test("browser Back from a capture keeps the tab you were on", async ({ page }) =
   await page.getByTestId("capture-list").getByRole("link").filter({ hasText: "Route by cost." }).tap();
   await expect(page).toHaveURL(/\/knowledge\/2026-10-20-routing$/);
   await page.goBack();
+  await expect(page).toHaveURL(/\/\?tab=applied$/);
   await expect(page.getByRole("tab", { name: /Applied/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("archive on the capture page goes back to the inbox", async ({ page }) => {
+test("archive on the capture page goes back home", async ({ page }) => {
   await openDetail(page);
   const sent: unknown[] = [];
   await page.route("**/api/captures/archive", async (r) => {
@@ -339,7 +259,7 @@ test("archive on the capture page goes back to the inbox", async ({ page }) => {
   });
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
   await page.getByRole("button", { name: "Archive" }).tap();
-  await expect(page).toHaveURL(/\/knowledge$/);
+  await expect(page).toHaveURL(/\/$/);
   expect(sent).toEqual([{ filename: LONG }]);
 });
 
@@ -350,38 +270,6 @@ test("a capture that is gone says so", async ({ page }) => {
   await expect(page.getByRole("link", { name: "← Your knowledge" })).toBeVisible();
 });
 
-test("Why and how on a capture page fills in Why and Impact for its files", async ({ page }) => {
-  await openDetail(page);
-  const fresh = { ...DETAIL, where: { ...DETAIL.where, files: DETAIL.where.files.map(({ path }) => ({ path })) } };
-  await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: fresh } }));
-  const bodies: unknown[] = [];
-  await page.route("**/api/captures/explain", (r) => {
-    bodies.push(r.request().postDataJSON());
-    return r.fulfill({ json: { files: DETAIL.where.files.map((f) => ({ path: f.path, why: "Measures retrieval", impact: "Recall is checked first" })) } });
-  });
-  await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
-  const card = page.getByTestId("apply-it");
-  await card.getByRole("button", { name: "Why and how" }).tap();
-  await expect(card.getByText("Recall is checked first").first()).toBeVisible();
-  expect(bodies).toEqual([{ name: LONG }]);
-});
-
-test("a capture page rewrites old After lines once, as Impact", async ({ page }) => {
-  await openDetail(page);
-  const legacy = { ...DETAIL, where: { ...DETAIL.where, files: DETAIL.where.files.map((f) => ({ ...f, legacy: true })) } };
-  await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: legacy } }));
-  let calls = 0;
-  await page.route("**/api/captures/explain", (r) => {
-    calls++;
-    return r.fulfill({ json: { files: DETAIL.where.files.map((f) => ({ path: f.path, why: "Measures retrieval", impact: "Bad retrieval is caught before users see wrong answers" })) } });
-  });
-  await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
-  const card = page.getByTestId("apply-it");
-  await expect(card.getByText("Bad retrieval is caught before users see wrong answers")).toBeVisible();
-  await expect(card.getByText("Impact:", { exact: true })).toBeVisible();
-  expect(calls).toBe(1);
-});
-
 test("a capture page shows where the capture was handed off, and offers it in other repos", async ({ page }) => {
   await openDetail(page);
   const repo = DETAIL.where.repo;
@@ -389,7 +277,7 @@ test("a capture page shows where the capture was handed off, and offers it in ot
     handoffs: [{ repo, status: "snoozed:2026-11-10", since: "2026-11-02" }] };
   await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: handed } }));
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
-  const card = page.getByTestId("apply-it");
+  const card = page.getByTestId("trail");
   await expect(card.getByTestId("handoff-chip")).toHaveText("Snoozed");
   await expect(card.getByText(`You said later. Your coding agent asks again after Nov 10 in ${repo}.`)).toBeVisible();
   await expect(card.getByRole("button", { name: "Hand off to your coding agent" })).toHaveCount(0);
@@ -401,7 +289,7 @@ test("an archived capture page offers no handoff", async ({ page }) => {
   await openDetail(page);
   await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: { ...DETAIL, status: "archived" } } }));
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
-  await expect(page.getByTestId("apply-it")).toBeVisible();
+  await expect(page.getByTestId("trail")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hand off to your coding agent" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Not a fit" })).toHaveCount(0);
 });
@@ -418,7 +306,7 @@ test("older captures get their 'Use it when' line page by page, with the cost sh
     if (!body.after) return r.fulfill({ json: { written: 4, skipped: 1, none: 0, failed: 0, next: "inbox/2026-10-24-x.md", total: 7 } });
     return r.fulfill({ json: { written: 1, skipped: 0, none: 1, failed: 0, next: null, total: 7 } });
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   // The count is every capture checked, not the ones still missing a line.
   await expect(card.getByText("Checks your 7 captures and skips any that already have a line.", { exact: false })).toBeVisible();
@@ -428,8 +316,8 @@ test("older captures get their 'Use it when' line page by page, with the cost sh
   await expect(card.getByRole("status")).toHaveText("Done. 5 lines added, 1 with nothing reusable.");
   expect(bodies).toEqual([{}, { after: "inbox/2026-10-24-x.md" }]);
   // Finished with nothing to retry: the card stays away next time.
-  await page.goto("/knowledge");
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Use it when lines" })).toHaveCount(0);
 });
 
@@ -442,7 +330,7 @@ test("a refused AI key stops the run and the card says what to fix", async ({ pa
     if (body.estimate) return r.fulfill({ json: { captures: 7, usd: 0.012, reasoning: false, scope: "7:o/r" } });
     return r.fulfill({ status: 502, json: { error: "OpenAI didn't accept your API key. Paste a new one in Settings → AI model." } });
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("alert")).toHaveText("OpenAI didn't accept your API key. Paste a new one in Settings → AI model.");
@@ -452,8 +340,8 @@ test("a refused AI key stops the run and the card says what to fix", async ({ pa
 
 test("with no estimate (signed out, no key, an error), there is no card and no redirect", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
-  await expect(page).toHaveURL(/\/knowledge$/);
+  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("region", { name: "Use it when lines" })).toHaveCount(0);
 });
 
@@ -483,7 +371,7 @@ test("a run resumed after the hourly limit doesn't mark the backfill done, so ea
     { written: 2, skipped: 0, none: 0, failed: 0, next: null, total: 7 },
   ];
   const { bodies } = await backfillRoutes(page, { pages });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await expect(card.getByText("may cost more", { exact: false })).toBeVisible();
   await card.getByRole("button", { name: "Add lines" }).tap();
@@ -493,12 +381,12 @@ test("a run resumed after the hourly limit doesn't mark the backfill done, so ea
   await expect(card.getByRole("status")).toHaveText("Done. 2 lines added, 2 to try again later.");
   expect(bodies).toEqual([{}, { after: "inbox/b.md" }, { after: "inbox/b.md" }]);
   // The 2 failures from the first page sit behind the cursor: the card comes back for a full pass.
-  await page.goto("/knowledge");
+  await page.goto("/");
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("status")).toHaveText("Done. 2 lines added.");
   expect(bodies.slice(3)).toEqual([{}, { after: "inbox/b.md" }]);
-  await page.goto("/knowledge");
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Use it when lines" })).toHaveCount(0);
 });
 
@@ -506,10 +394,10 @@ test("one repo's finished backfill doesn't hide the card for another account in 
   await signIn(page);
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: CAPTURES } }));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
-  await page.goto("/knowledge");
+  await page.goto("/");
   await page.evaluate(() => localStorage.setItem("xkg-use-it-when-done:7:o/r", "1"));
   await backfillRoutes(page, { scope: "8:other/repo", pages: [] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   await expect(page.getByRole("region", { name: "Use it when lines" })).toBeVisible();
 });
 
@@ -526,12 +414,12 @@ test("leaving the page stops the backfill: no more pages are asked for", async (
     await new Promise<void>((done) => { release = done; });
     return r.fulfill({ json: { written: 5, skipped: 0, none: 0, failed: 0, next: "inbox/b.md", total: 7 } }).catch(() => {});
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   await page.getByRole("region", { name: "Use it when lines" }).getByRole("button", { name: "Add lines" }).tap();
   await expect.poll(() => bodies.length).toBe(1);
   await openMenu(page);
-  await page.getByRole("dialog").getByRole("link", { name: "Capture", exact: true }).tap();
-  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("dialog").getByRole("link", { name: "Rules for your AI" }).tap();
+  await expect(page).toHaveURL(/\/rules$/);
   release();
   await page.waitForTimeout(300);
   expect(bodies).toHaveLength(1);
@@ -546,17 +434,17 @@ test("a clean run split by the hourly limit still finishes: the card stays away 
     "quota",
     { written: 2, skipped: 0, none: 0, failed: 0, next: null, total: 7 },
   ] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByText("Paused at the hourly limit", { exact: false })).toBeVisible();
   // A new visit after the reset carries on from the saved place.
-  await page.goto("/knowledge");
+  await page.goto("/");
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("status")).toHaveText("Done. 2 lines added.");
   expect(bodies).toEqual([{}, { after: "inbox/b.md" }, { after: "inbox/b.md" }]);
-  await page.goto("/knowledge");
-  await expect(page.getByRole("heading", { name: "Your knowledge" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Use it when lines" })).toHaveCount(0);
 });
 
@@ -576,7 +464,7 @@ test("when GitHub limits writes, the card pauses with GitHub's reason and carrie
     bodies.push(body);
     return r.fulfill(answers.shift()!);
   });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByText("GitHub is limiting how fast xkg can save", { exact: false })).toBeVisible();
@@ -593,7 +481,7 @@ test("a run with failures says why, so the cause shows without the server log", 
     { written: 1, skipped: 0, none: 0, failed: 4, next: "inbox/b.md", total: 7, reasons: { "github-409": 3, moved: 1 } },
     { written: 1, skipped: 0, none: 0, failed: 1, next: null, total: 7, reasons: { "github-409": 1 } },
   ] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("status")).toHaveText(
@@ -610,14 +498,14 @@ test("failure reasons from before a pause survive Continue and a page reload", a
     "quota",
     { written: 2, skipped: 0, none: 0, failed: 1, next: null, total: 7, reasons: { "github-409": 1 } },
   ] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   // Paused: the reasons so far are already on the card.
   await expect(card.getByRole("status")).toHaveText(
     "Paused at the hourly limit. Start again later and it picks up where it stopped. Why 3 failed so far: 2 GitHub refused the save (HTTP 409), 1 moved or deleted during the run.",
   );
-  await page.goto("/knowledge");
+  await page.goto("/");
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("status")).toHaveText(
     "Done. 2 lines added, 4 to try again later. Why: 3 GitHub refused the save (HTTP 409), 1 moved or deleted during the run.",
@@ -633,7 +521,7 @@ test("Continue that pauses again at once doesn't count earlier failures twice", 
     "quota",
     "quota",
   ] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   const paused = "Paused at the hourly limit. Start again later and it picks up where it stopped. Why 3 failed so far: 3 GitHub refused the save (HTTP 409).";
   await card.getByRole("button", { name: "Add lines" }).tap();
@@ -650,7 +538,7 @@ test("a run whose model breaks the line rules says which rule", async ({ page })
   await backfillRoutes(page, { pages: [
     { written: 0, skipped: 0, none: 0, failed: 5, next: null, total: 7, reasons: { "model-too-long": 3, "model-not-json": 1, "model-wrong-start": 1 } },
   ] });
-  await page.goto("/knowledge");
+  await page.goto("/");
   const card = page.getByRole("region", { name: "Use it when lines" });
   await card.getByRole("button", { name: "Add lines" }).tap();
   await expect(card.getByRole("status")).toHaveText(

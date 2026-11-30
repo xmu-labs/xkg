@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import HandOff from "./HandOff";
-import type { HandoffState } from "@/lib/handoff-status";
 import { splitCode } from "@/lib/code-names";
 
 export type Fit = "Strong fit" | "Possible fit";
@@ -17,22 +15,13 @@ export interface ApplyItWhere {
   note?: string;
 }
 
-export interface ApplyItProps {
-  /** The suggested files; null when nothing fits. */
-  where: ApplyItWhere | null;
-  /** The capture's general advice (`appliedTo`); shown when nothing fits. */
-  advice: string | null;
-  /** The hand-off button; left out on read-only pages. */
-  handoff?: { filename: string; repos: string[]; handoffs?: HandoffState[] };
-  /**
-   * Fills in Why and Impact for files that lack them: asked for by itself when
-   * `auto` (Strong fit), else behind a "Why and how" button. Old "After"
-   * lines are always rewritten by themselves. `onRequest` updates `where` and
-   * throws on failure.
-   */
-  explain?: { auto: boolean; onRequest: () => Promise<void> };
-  style?: React.CSSProperties;
-}
+/**
+ * Fills in Why and Impact for files that lack them: asked for by itself when
+ * `auto` (Strong fit), else behind a "Why and how" button. Old "After" lines
+ * are always rewritten by themselves. `onRequest` updates `where` and throws
+ * on failure.
+ */
+export interface Explain { auto: boolean; onRequest: () => Promise<void> }
 
 /**
  * The card's `where` from a "Where it applies" result (the capture result's
@@ -71,55 +60,16 @@ export async function explainFiles<F extends { path: string; why?: string; impac
   });
 }
 
-const FIT_TONE: Record<Fit, string> = { "Strong fit": "strong", "Possible fit": "possible" };
-
 /** Text with code names (`backticked`, or bare file names and paths) shown as code chips. */
 function withCode(text: string) {
   return splitCode(text).map((part, i) => (part.code ? <code key={i} className="code-chip">{part.text}</code> : part.text));
 }
 
-/** Always this line: the stored note ("from file names, not yet checked … · map from …") reads as noise on the card. */
-const NOTE = "Matched by file names. Your coding agent checks the code.";
-
-/**
- * Where and how a capture applies: the fit and the files in the user's code,
- * or the capture's general advice when nothing fits. Renders nothing when
- * there is neither.
- */
-export default function ApplyIt({ where, advice, handoff, explain, style }: ApplyItProps) {
-  if (!where && !advice) return null;
-  const tone = where ? FIT_TONE[where.fit] : null;
-  return (
-    <div
-      data-testid="apply-it"
-      data-reveal
-      className="apply-it rounded-2xl p-4 stack-3"
-      data-tone={tone ?? undefined}
-      style={style}
-    >
-      <p className="eyebrow" style={{ color: "var(--gold)" }}>Apply it</p>
-      {where ? (
-        <>
-          <p className="text-sm leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span data-testid="fit" className="fit-pill">{where.fit}</span>
-            <span className="min-w-0" style={{ color: "var(--fg-muted)" }}>in {where.repo}</span>
-          </p>
-          <ApplyFiles where={where} explain={explain} />
-          {handoff && <HandOff {...handoff} />}
-          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>{NOTE}</p>
-        </>
-      ) : (
-        <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>{advice}</p>
-      )}
-    </div>
-  );
-}
-
 /**
  * The suggested files with Why and Impact, the "Why and how" ask, and the
- * repos it also fits. Shared by the Apply it card and the new layout's trail.
+ * repos it also fits. Shown in the Matched step of a capture's trail.
  */
-export function ApplyFiles({ where, explain }: { where: ApplyItWhere; explain?: ApplyItProps["explain"] }) {
+export function ApplyFiles({ where, explain }: { where: ApplyItWhere; explain?: Explain }) {
   const needs = Boolean(explain && where.files.some((f) => !f.impact || f.legacy));
   // Old "After" lines were already paid for once: rewrite them without a tap.
   const stale = Boolean(where.files.some((f) => f.legacy));

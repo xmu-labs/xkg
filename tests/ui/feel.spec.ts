@@ -50,30 +50,25 @@ test("Settings opens on the sheet curve and closes faster than it opens", async 
   await expect(panel).toHaveCount(0);
 });
 
-test("result cards rise in one after another", async ({ page }) => {
+test("a fresh capture rises in", async ({ page }) => {
   await signIn(page);
   await page.route("**/api/capture", (r) => r.fulfill({ json: WORST_CAPTURE }));
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByText("Added to your knowledge")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
 
-  const cards = await page.locator("[data-reveal]").evaluateAll((els) =>
-    els.map((el) => ({ name: getComputedStyle(el).animationName, delay: parseFloat(getComputedStyle(el).animationDelay) })),
-  );
-  expect(cards.length).toBeGreaterThanOrEqual(4);
-  for (const c of cards) expect(c.name).toBe("xkg-rise");
-  for (let i = 1; i < cards.length; i++) expect(cards[i]!.delay).toBeGreaterThan(cards[i - 1]!.delay);
+  await expect(page.getByTestId("just-captured")).toHaveCSS("animation-name", "xkg-rise");
 });
 
-test("with reduced motion the cards fade without moving", async ({ page }) => {
+test("with reduced motion the fresh capture fades without moving", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page);
   await page.route("**/api/capture", (r) => r.fulfill({ json: WORST_CAPTURE }));
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByText("Added to your knowledge")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
   const names = await page.locator("[data-reveal]").evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName));
   expect(new Set(names)).toEqual(new Set(["xkg-fade"]));
 });
@@ -102,13 +97,13 @@ test("the Capture label crossfades into its loading text", async ({ page }) => {
   await expect(label).toHaveCSS("animation-name", "xkg-label-in");
 });
 
-test("Saved pops in from slightly smaller", async ({ page }) => {
+test("the check mark pops in from slightly smaller", async ({ page }) => {
   await signIn(page);
   await page.route("**/api/capture", (r) => r.fulfill({ json: WORST_CAPTURE }));
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByTestId("saved").locator(".saved-pop")).toHaveCSS("animation-name", "xkg-pop");
+  await expect(page.getByTestId("just-captured").locator(".saved-pop")).toHaveCSS("animation-name", "xkg-pop");
 });
 
 // Regression (XKG-55): Settings opened before /api/me answered showed Anthropic.

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { captureTrail, type TrailStep } from "@/lib/capture-trail";
 import type { CaptureDetail } from "@/lib/capture-detail";
 
-/** The four steps a capture page shows in the new layout: Captured, Matched, Handed off, Applied. */
+/** The four steps a capture page shows: Captured, Matched, Handed off, Applied. */
 
 const base: CaptureDetail = {
   title: "Why RAG fails", date: "2026-11-30", type: "blog", tags: [], url: null, lowConfidence: false, useItWhen: null,

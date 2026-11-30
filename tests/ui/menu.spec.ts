@@ -1,7 +1,6 @@
 import { test, expect, signIn, openMenu, openSettings, WORST_ME, WORST_REPO, WORST_CAPTURE } from "./fixtures";
 
-// XKG-94: one ☰ menu holds the account, the pages and Settings; the result
-// says the capture was added to your knowledge.
+// XKG-94: one ☰ menu holds the account, the pages and Settings.
 
 test("the header has one menu button and no text links or avatar", async ({ page }) => {
   await signIn(page);
@@ -23,11 +22,11 @@ test("the menu shows the account, the pages, Settings and where captures are sto
   await expect(dialog.getByRole("heading", { name: "Menu" })).toBeVisible();
   await expect(dialog.getByText(WORST_ME.displayName)).toBeVisible();
   await expect(dialog.getByText(`@${WORST_ME.githubUsername}`)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Capture", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(dialog.getByRole("link", { name: /Your knowledge/ })).toHaveAttribute("href", "/knowledge");
+  await expect(dialog.getByRole("link", { name: /Your knowledge/ })).toHaveAttribute("aria-current", "page");
+  await expect(dialog.getByRole("link", { name: /Your knowledge/ })).toHaveAttribute("href", "/");
   await expect(dialog.getByRole("button", { name: "Settings" })).toBeVisible();
   await expect(dialog.getByText(WORST_REPO)).toBeVisible();
-  for (const row of [dialog.getByRole("link", { name: "Capture", exact: true }), dialog.getByRole("button", { name: "Settings" })]) {
+  for (const row of [dialog.getByRole("link", { name: /Your knowledge/ }), dialog.getByRole("button", { name: "Settings" })]) {
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   }
 });
@@ -51,23 +50,6 @@ test("Escape closes the menu and focus goes back to the menu button", async ({ p
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Menu" })).toBeFocused();
-});
-
-test("the result says it was added to your knowledge, with a link to all of it", async ({ page }) => {
-  await signIn(page);
-  await page.route("**/api/capture", (r) => r.fulfill({ json: WORST_CAPTURE }));
-  await page.goto("/");
-  await page.getByLabel("Content to capture").fill("x");
-  await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  const saved = page.getByTestId("saved");
-  await expect(saved.getByText("Added to your knowledge")).toBeVisible();
-  await expect(saved.getByText("Your AI can use it now")).toBeVisible();
-  await expect(saved.getByRole("link", { name: /See all/ })).toHaveAttribute("href", "/knowledge");
-  await expect(page.getByText("Saved to GitHub ✓")).toHaveCount(0);
-  // The save row comes before the title.
-  const row = (await saved.boundingBox())!;
-  const title = (await page.getByRole("heading", { level: 2 }).first().boundingBox())!;
-  expect(row.y).toBeLessThan(title.y);
 });
 
 test("Your knowledge has the same menu", async ({ page }) => {

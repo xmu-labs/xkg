@@ -1,5 +1,5 @@
 /**
- * A capture's trail for the capture page in the new layout: how it went from
+ * A capture's trail for the capture page: how it went from
  * learned to applied, in four steps. Pure, from the page's CaptureDetail.
  *
  *   Captured ──> Matched ──> Handed off ──> Applied

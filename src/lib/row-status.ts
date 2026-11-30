@@ -1,5 +1,5 @@
 /**
- * The one status line a capture row shows in the new layout, from its
+ * The one status line a capture row shows on the home, from its
  * progress (see capture-progress.ts). Pure, so the list and its tests share it.
  *
  *   applied ──> "Applied" · commit 3f9a2c1 in o/app      (done)

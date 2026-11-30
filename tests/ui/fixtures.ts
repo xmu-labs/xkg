@@ -60,6 +60,12 @@ export async function signIn(page: Page, me = WORST_ME) {
   await page.route("**/api/me", (r) => r.fulfill({ json: me }));
   await page.route("**/api/version", (r) => r.fulfill({ json: { buildId: "test" } }));
   await page.route("**/api/code-repos", (r) => r.fulfill({ json: { repos: [] } }));
+  // The home lists captures and runs the quiet background checks; a test that
+  // cares about one of these registers its own route after signing in.
+  await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: [] } }));
+  await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: [] } }));
+  await page.route("**/api/captures/check", (r) => r.fulfill({ json: { results: [], last: null } }));
+  await page.route("**/api/captures/use-it-when", (r) => r.fulfill({ status: 500, json: { error: "x" } }));
 }
 
 /** Opens the ☰ menu. */

@@ -22,7 +22,7 @@ test("asks for the progress stream and shows the result it ends with", async ({ 
   });
   await start(page);
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByTestId("saved")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
   expect(accept).toContain("application/x-ndjson");
 });
 
@@ -36,10 +36,10 @@ test("shows the current stage on the button while it waits", async ({ page }) =>
   await start(page);
   const button = page.getByRole("button", { name: /Capture|Reading|Extracting|Saving/ });
   await button.tap();
-  await expect(button).toHaveText(/Extracting insights…/);
+  await expect(button).toHaveText(/Extracting…/);
   await expect(button).toHaveAttribute("aria-busy", "true");
   finish();
-  await expect(page.getByTestId("saved")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
 });
 
 test("says to check the captures when the connection drops while saving", async ({ page }) => {

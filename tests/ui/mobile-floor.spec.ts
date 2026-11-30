@@ -8,7 +8,7 @@ test("a capture full of long URLs never scrolls the page sideways", async ({ pag
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByText("Added to your knowledge")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
 
   // Compare with the device width, not innerWidth: a mobile browser widens
   // the layout viewport to fit overflowing content, which hides the bug.
@@ -79,10 +79,9 @@ test("the capture fields have labels and the error is announced", async ({ page 
   await signIn(page);
   await page.route("**/api/capture", (r) => r.fulfill({ status: 500, json: { error: "Model unavailable" } }));
   await page.goto("/");
-  await expect(page.getByLabel("Title")).toBeVisible();
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.locator("main").getByRole("alert")).toHaveText(/Model unavailable/);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(/Model unavailable/);
 });
 
 test("the Android keyboard resizes the layout instead of covering it", async ({ page }) => {
