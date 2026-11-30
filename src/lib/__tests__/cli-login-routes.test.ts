@@ -71,12 +71,12 @@ beforeEach(() => {
 describe("POST /api/cli-login/start", () => {
   it("returns the codes and where to approve", async () => {
     lib.createCliLogin.mockResolvedValue({ deviceCode: "dc", userCode: "BCDF-GHJK", expiresIn: 600 });
-    const res = await start.POST(json("/api/cli-login/start", { label: "sophs-mac" }));
+    const res = await start.POST(json("/api/cli-login/start", { label: "work-laptop" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ device_code: "dc", user_code: "BCDF-GHJK", expires_in: 600, interval: 5 });
     expect(body.verification_uri_complete).toMatch(/\/api\/cli-login\/approve\?code=BCDF-GHJK$/);
-    expect(lib.createCliLogin).toHaveBeenCalledWith("sophs-mac");
+    expect(lib.createCliLogin).toHaveBeenCalledWith("work-laptop");
   });
 
   it("is rate-limited by address", async () => {

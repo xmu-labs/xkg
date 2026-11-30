@@ -13,7 +13,7 @@ const openaiNoCredits = new Error(
 );
 
 describe("llmErrorMessage", () => {
-  // protects: the exact error Soph hit; fails_when: raw JSON or no next step reaches the page; no_claim: none
+  // protects: the exact error a user hit; fails_when: raw JSON or no next step reaches the page; no_claim: none
   it("says the key has no credits left and where to fix it", () => {
     const msg = llmErrorMessage(openaiNoCredits, "openai");
     expect(msg).toBe("Your OpenAI key has no credits left. Add credits with OpenAI, or pick another model in Settings → AI model.");
