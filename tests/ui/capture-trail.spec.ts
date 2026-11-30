@@ -87,6 +87,31 @@ test("with nothing matched, the trail says so", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Hand off to your coding agent" })).toHaveCount(0);
 });
 
+// Regression: Codex review on PR #220 — the advice was lost when nothing matched
+test("with nothing matched, the capture's advice still shows", async ({ page }) => {
+  await open(page, { ...DETAIL, advice: "Add a recall check to the eval suite.", where: null, handoffs: [] });
+  await expect(page.getByTestId("trail").locator(":scope > li").nth(1)).toContainText("Add a recall check to the eval suite.");
+});
+
+// Regression: Codex review on PR #220 — the card showed the main repo while the step showed another repo's handoff
+test("the handoff card shows the repo the trail step is about", async ({ page }) => {
+  await open(page, { ...DETAIL, handoffs: [{ repo: "northwind/web", status: "pending", since: "2026-11-29" }] });
+  const handed = page.getByTestId("trail").locator(":scope > li").nth(2);
+  await expect(handed).toHaveAttribute("data-state", "current");
+  await expect(handed.getByTestId("handoff-chip")).toHaveText("Sent");
+  await expect(handed.getByRole("combobox", { name: "Repo to hand off to" })).toHaveValue("northwind/web");
+});
+
+// Regression: Codex review on PR #220 — applying by hand removed Hand off
+test("a capture applied without a handoff can still be handed off", async ({ page }) => {
+  await open(page, { ...DETAIL, status: "applied", handoffs: [],
+    applications: [{ date: "2026-12-01", commit: "3f9a2c1d4e5f", target: null, note: null, outcome: null }] });
+  const handed = page.getByTestId("trail").locator(":scope > li").nth(2);
+  await expect(handed).toHaveAttribute("data-state", "skipped");
+  await expect(handed).toContainText("Applied without a handoff.");
+  await expect(handed.getByRole("button", { name: "Hand off to your coding agent" })).toBeVisible();
+});
+
 test("archive from the trail page goes back home", async ({ page }) => {
   await page.route("**/api/captures/archive", (r) => r.fulfill({ json: { ok: true } }));
   await open(page);

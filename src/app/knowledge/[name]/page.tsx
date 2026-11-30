@@ -356,7 +356,13 @@ function StepBody({ step: s, capture: c, onCapture }: { step: TrailStep; capture
   const text = s.text && <p className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>{s.text}</p>;
   if (s.key === "matched") {
     const where = applyWhere(c.where);
-    if (!where) return text || null;
+    // Nothing fits in code: the capture's general advice still says how to use it.
+    if (!where) return (text || c.advice) ? (
+      <div className="stack-1.5">
+        {text}
+        {c.advice && <p data-testid="advice" className="text-sm leading-relaxed" style={{ color: "var(--fg)" }}>{c.advice}</p>}
+      </div>
+    ) : null;
     return (
       <div className="stack-3 text-sm">
         <ApplyFiles
@@ -373,13 +379,16 @@ function StepBody({ step: s, capture: c, onCapture }: { step: TrailStep; capture
       </div>
     );
   }
-  if (s.key === "handed" && c.where?.repo && c.status !== "archived" && s.state !== "skipped") {
+  if (s.key === "handed" && c.where?.repo && c.status !== "archived") {
+    // The repo whose row the trail shows comes first, so the card and the step agree.
+    const all = [c.where.repo, ...(c.where.also ?? []).map((a) => a.repo)];
+    const shownRepo = s.handoff?.repo;
+    const repos = shownRepo ? [shownRepo, ...all.filter((r) => r.toLowerCase() !== shownRepo.toLowerCase())] : all;
     return (
-      <HandOff
-        filename={`${c.status}/${c.filename}`}
-        repos={[c.where.repo, ...(c.where.also ?? []).map((a) => a.repo)]}
-        handoffs={c.handoffs ?? []}
-      />
+      <div className="stack-1.5">
+        {s.state === "skipped" && text}
+        <HandOff filename={`${c.status}/${c.filename}`} repos={repos} handoffs={c.handoffs ?? []} />
+      </div>
     );
   }
   if (s.key === "applied" && s.applications.length > 0) {
