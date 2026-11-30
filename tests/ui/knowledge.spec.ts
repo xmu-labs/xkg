@@ -229,7 +229,7 @@ test("a capture page has no sideways scroll at 320 px", async ({ page }) => {
   expect(overflow).toBe(0);
 });
 
-test("a link to memory opens that capture, and Back goes home", async ({ page }) => {
+test("a link to memory opens that capture, and Back returns to its tab", async ({ page }) => {
   await openDetail(page);
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
   await page.getByTestId("links").getByRole("link", { name: /Memory goes into the prompt/ }).tap();
@@ -237,7 +237,8 @@ test("a link to memory opens that capture, and Back goes home", async ({ page })
   await expect(page.getByTestId("trail").locator(":scope > li").nth(3)).toContainText("3f9a2c1");
   await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
   await page.getByRole("link", { name: "← Your knowledge" }).tap();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?tab=applied$/);
+  await expect(page.getByRole("tab", { name: /^Applied/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("browser Back from a capture keeps the tab you were on", async ({ page }) => {
@@ -291,6 +292,8 @@ test("an archived capture page offers no handoff", async ({ page }) => {
   await page.goto(`/knowledge/${LONG.replace(/\.md$/, "")}`);
   await expect(page.getByTestId("trail")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hand off to your coding agent" })).toHaveCount(0);
+  // Regression: Codex review on PR #222 — Back from an archived capture landed on All, which hides it.
+  await expect(page.getByRole("link", { name: "← Your knowledge" })).toHaveAttribute("href", "/?tab=archived");
   await expect(page.getByRole("button", { name: "Not a fit" })).toHaveCount(0);
 });
 

@@ -70,8 +70,8 @@ function CaptureLoader({ filename }: { filename: string }) {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : TRY_AGAIN));
   }, [filename]);
 
-  // The captures list is the home.
-  const back = "/";
+  // Back to the home, on the tab that lists this capture.
+  const back = capture && capture.status !== "inbox" ? `/?tab=${capture.status}` : "/";
 
   return (
     <>
