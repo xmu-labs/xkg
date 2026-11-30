@@ -41,7 +41,7 @@ const user = { id: 1, github_token: "t", github_repo: "o/r", llm_api_key: "k" } 
 const ROUTING = "2026-11-04-smart-model-routing.md";
 const CI = "2026-11-04-scaling-ci.md";
 const row = (name: string, over: Partial<Row> = {}): Row => ({
-  capture: `inbox/${name}`, repo: "xmu-labs/xmu-monorepo", kind: "code", files: ["src/llm.ts"], fit: "strong", status: "pending", since: "2026-11-03", source: "button", ...over,
+  capture: `inbox/${name}`, repo: "acme/app", kind: "code", files: ["src/llm.ts"], fit: "strong", status: "pending", since: "2026-11-03", source: "button", ...over,
 });
 
 function setup(rows: Row[]) {
@@ -69,7 +69,7 @@ describe("handoffNote", () => {
       row(ROUTING, { repo: "a/b", status: "dead" }),
     ];
     expect(handoffNote(rows, ROUTING, "2026-11-04")).toBe(
-      "handed off to xmu-labs/xmu-monorepo (waiting for the coding agent there), xmu-labs/xkg (applied)",
+      "handed off to acme/app (waiting for the coding agent there), xmu-labs/xkg (applied)",
     );
     expect(handoffNote(rows, CI, "2026-11-04")).toBeNull();
     expect(handoffNote([row(ROUTING, { status: "dead" })], ROUTING, "2026-11-04")).toBeNull();
@@ -77,10 +77,10 @@ describe("handoffNote", () => {
 
   it("treats a snooze that has ended as waiting", () => {
     expect(handoffNote([row(ROUTING, { status: "snoozed:2026-11-10" })], ROUTING, "2026-11-04")).toBe(
-      "handed off to xmu-labs/xmu-monorepo (snoozed until 2026-11-10)",
+      "handed off to acme/app (snoozed until 2026-11-10)",
     );
     expect(handoffNote([row(ROUTING, { status: "snoozed:2026-11-01" })], ROUTING, "2026-11-04")).toBe(
-      "handed off to xmu-labs/xmu-monorepo (waiting for the coding agent there)",
+      "handed off to acme/app (waiting for the coding agent there)",
     );
   });
 });
@@ -90,16 +90,16 @@ describe("chat briefing (no arguments)", () => {
   it("tags a listed capture that was handed off, and leaves the others alone", async () => {
     setup([row(ROUTING)]);
     const text = await handleBriefing(user, {});
-    expect(text).toContain(`- ${ROUTING}: Route each call to the cheapest model (handed off to xmu-labs/xmu-monorepo (waiting for the coding agent there))`);
+    expect(text).toContain(`- ${ROUTING}: Route each call to the cheapest model (handed off to acme/app (waiting for the coding agent there))`);
     expect(text).toContain(`- ${CI}: Run only the tests a change touches\n`);
   });
 
-  // protects: XKG-189 gap 1, the chat guessed "xmu-monorepo or xkg"; fails_when: no ask-once instruction, or known repos aren't named; no_claim: that the AI obeys
+  // protects: XKG-189 gap 1, the chat guessed "acme/app or xkg"; fails_when: no ask-once instruction, or known repos aren't named; no_claim: that the AI obeys
   it("tells the AI to ask once which repo, naming the user's known repos", async () => {
     setup([row(ROUTING)]);
-    codeMapRepos.mockResolvedValue(["xmu-labs/xkg", "xmu-labs/xmu-monorepo"]);
+    codeMapRepos.mockResolvedValue(["xmu-labs/xkg", "acme/app"]);
     const text = await handleBriefing(user, {});
-    expect(text).toMatch(/ask the user once which repo they're working in \(xmu-labs\/xmu-monorepo, xmu-labs\/xkg\), then call briefing with repo set to it and task set to what the user wants to apply or check/);
+    expect(text).toMatch(/ask the user once which repo they're working in \(acme\/app, xmu-labs\/xkg\), then call briefing with repo set to it and task set to what the user wants to apply or check/);
     expect(text).toContain("say it was handed off instead of checking its fit again");
   });
 
@@ -122,7 +122,7 @@ describe("chat briefing (no arguments)", () => {
   it("keeps working when the code map lookup fails", async () => {
     setup([row(ROUTING)]);
     codeMapRepos.mockRejectedValue(new Error("db down"));
-    expect(await handleBriefing(user, {})).toContain("(xmu-labs/xmu-monorepo)");
+    expect(await handleBriefing(user, {})).toContain("(acme/app)");
   });
 });
 
@@ -132,7 +132,7 @@ describe("search and read_capture", () => {
     const text = await handleSearch(user, {});
     const lines = text.split("\n");
     const at = lines.findIndex((l) => l.includes(ROUTING));
-    expect(lines[at + 1]).toBe("  ↳ handed off to xmu-labs/xmu-monorepo (declined)");
+    expect(lines[at + 1]).toBe("  ↳ handed off to acme/app (declined)");
     expect(text.split("↳")).toHaveLength(2);
   });
 
@@ -145,7 +145,7 @@ describe("search and read_capture", () => {
     setup([row(ROUTING)]);
     const text = await handleReadCapture(user, { filename: ROUTING });
     expect(text.startsWith("# Smart model routing")).toBe(true);
-    expect(text.endsWith("\n\n---\nxkg: this capture was handed off to xmu-labs/xmu-monorepo (waiting for the coding agent there).")).toBe(true);
+    expect(text.endsWith("\n\n---\nxkg: this capture was handed off to acme/app (waiting for the coding agent there).")).toBe(true);
   });
 
   it("read_capture leaves other files untouched", async () => {

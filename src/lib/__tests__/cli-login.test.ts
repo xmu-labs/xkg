@@ -84,7 +84,7 @@ describe("pollStatus", () => {
 describe("createCliLogin", () => {
   it("stores only a hash of the device code, with the machine name and a ten-minute expiry", async () => {
     const before = Date.now();
-    const login = await createCliLogin("sophs-mac");
+    const login = await createCliLogin("work-laptop");
     expect(login.deviceCode).toMatch(/^[a-f0-9]{64}$/);
     expect(login.userCode).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
     expect(login.expiresIn).toBe(600);
@@ -93,7 +93,7 @@ describe("createCliLogin", () => {
     expect(insert.values).toContain(hashApiKey(login.deviceCode));
     expect(insert.values).not.toContain(login.deviceCode);
     expect(insert.values).toContain(login.userCode);
-    expect(insert.values).toContain("sophs-mac");
+    expect(insert.values).toContain("work-laptop");
     const expires = insert.values.find((v) => v instanceof Date) as Date;
     expect(expires.getTime()).toBeGreaterThanOrEqual(before + 600_000);
   });
@@ -147,8 +147,8 @@ describe("pollCliLogin", () => {
 
 describe("approving and denying", () => {
   it("finds a pending login by its code, as typed", async () => {
-    results = [{ rows: [{ user_code: "BCDF-GHJK", label: "sophs-mac" }] }];
-    expect(await getPendingCliLogin("bcdfghjk")).toEqual({ userCode: "BCDF-GHJK", label: "sophs-mac" });
+    results = [{ rows: [{ user_code: "BCDF-GHJK", label: "work-laptop" }] }];
+    expect(await getPendingCliLogin("bcdfghjk")).toEqual({ userCode: "BCDF-GHJK", label: "work-laptop" });
     expect(ran(/FROM cli_logins WHERE user_code = \? AND status = 'pending' AND expires_at > NOW\(\)/)[0]!.values).toEqual(["BCDF-GHJK"]);
   });
 
