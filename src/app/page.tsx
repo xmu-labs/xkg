@@ -13,6 +13,8 @@ import { CAPTURE_FAILED, CAPTURE_STREAM_TYPE, errorLink, readCaptureResponse, ty
 import type { CaptureUsage } from "@/lib/capture-stats";
 import ModelHint from "@/components/ModelHint";
 import { SPEND_CHANGED_EVENT } from "@/lib/spend-format";
+import { useNewLayout } from "@/lib/new-layout";
+import NewHome from "@/components/home/NewHome";
 
 interface CaptureResult {
   capture: {
@@ -68,7 +70,12 @@ const CARD_STYLE: React.CSSProperties = {
 /** Stagger slot for a result card's entrance (see [data-reveal] in globals.css). */
 const reveal = (i: number) => ({ "--i": i }) as React.CSSProperties;
 
-export default function CapturePage() {
+/** Today's home, or the new one when this browser chose "Try the new layout". */
+export default function Home() {
+  return useNewLayout() ? <NewHome /> : <CapturePage />;
+}
+
+function CapturePage() {
   const [content, setContent] = useState("");
   const [title, setTitle] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
