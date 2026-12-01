@@ -9,10 +9,11 @@ test("small uppercase labels keep their letter spacing on headings too", async (
   await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: {
     filename: "2026-11-24-rag.md", status: "inbox", title: "RAG", date: "2026-11-24", type: "blog", tags: [], url: null, lowConfidence: false,
     coreIdea: "Retrieval first.", takeaways: ["Measure recall."], quotes: [], advice: "Add a recall check.", where: null,
-    evidence: [], applications: [], links: [], fileUrl: null,
+    evidence: [], applications: [], fileUrl: null,
+    links: [{ name: "2026-11-20-memory.md", slug: "memory", note: "Both are about context.", summary: "Keep memory small." }],
   } } }));
   await page.goto("/knowledge/2026-11-24-rag");
-  const label = page.getByRole("heading", { name: "Core idea" });
+  const label = page.getByRole("heading", { name: "Links to memory" });
   await expect(label).toBeVisible();
   // The eyebrow utility sets 0.12em; at 11px that is 1.32px.
   expect(await label.evaluate((el) => getComputedStyle(el).letterSpacing)).toBe("1.32px");
@@ -26,16 +27,18 @@ test("the wordmark keeps its own tight letter spacing", async ({ page }) => {
   expect(parseFloat(spacing)).toBeCloseTo(-0.035 * parseFloat(size), 2);
 });
 
-test("buttons in the Apply it card share one shape", async ({ page }) => {
+test("Why and how and Hand off on a capture page share one shape", async ({ page }) => {
   await signIn(page);
-  const possible = { ...WORST_CAPTURE, where: { ...WORST_CAPTURE.where, fit: "Possible fit" } };
-  await page.route("**/api/capture", (r) => r.fulfill({ json: possible }));
-  await page.goto("/");
-  await page.getByLabel("Content to capture").fill("x");
-  await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  const card = page.getByTestId("apply-it");
-  const why = card.getByRole("button", { name: "Why and how" });
-  const handOff = card.getByRole("button", { name: /Hand off/ });
+  const where = { ...WORST_CAPTURE.where, fit: "Possible fit" };
+  await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture: {
+    filename: WORST_CAPTURE.filename, status: "inbox", title: "RAG", date: "2026-10-24", type: "blog", tags: [], url: null, lowConfidence: false,
+    coreIdea: "Retrieval first.", takeaways: [], quotes: [], advice: null, where,
+    evidence: [], applications: [], links: [], handoffs: [], fileUrl: null,
+  } } }));
+  await page.goto(`/knowledge/${WORST_CAPTURE.filename.replace(/\.md$/, "")}`);
+  const trail = page.getByTestId("trail");
+  const why = trail.getByRole("button", { name: "Why and how" });
+  const handOff = trail.getByRole("button", { name: /Hand off/ });
   await expect(why).toBeVisible();
   await expect(handOff).toBeVisible();
   const look = (el: Element) => { const s = getComputedStyle(el); return [s.borderTopLeftRadius, s.borderTopColor].join(" "); };

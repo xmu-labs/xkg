@@ -1,9 +1,9 @@
-import { test, expect, signIn, openSettings, WORST_CAPTURE } from "./fixtures";
+import { test, expect, signIn, WORST_CAPTURE } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// "Try the new layout" (XKG-244): captures are the home, each row says how
-// far it got, the paste box is a bottom bar, and a fresh capture shows on top.
-// Off by default; the switch lives in Settings and is kept per browser.
+// The home (XKG-244, the only layout since XKG-248): captures are the home,
+// each row says how far it got, the paste box is a bottom bar, and a fresh
+// capture shows on top.
 
 const LONG = "2026-10-24-why-retrieval-augmented-generation-pipelines-fail-in-production-a-field-guide.md";
 const CAPTURES = [
@@ -17,29 +17,13 @@ const CAPTURES = [
 ];
 const WEEKS = [{ weekStart: "2026-10-26", applied: 3, withCommit: 2 }];
 
-async function open(page: Page, { on = true } = {}) {
+async function open(page: Page, routes?: () => Promise<unknown>) {
   await signIn(page);
-  if (on) await page.addInitScript(() => localStorage.setItem("xkg-new-layout", "1"));
+  await routes?.();
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: CAPTURES } }));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
   await page.goto("/");
 }
-
-test("it is off by default, and Settings turns it on for this browser", async ({ page }) => {
-  await open(page, { on: false });
-  await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
-  await expect(page.getByRole("tablist", { name: "Captures" })).toHaveCount(0);
-  await openSettings(page);
-  const layout = page.getByRole("group", { name: "Layout" });
-  await expect(layout.getByRole("button", { name: "Current" })).toHaveAttribute("aria-pressed", "true");
-  await layout.getByRole("button", { name: "New" }).tap();
-  // The menu closes, then the home switches.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("tablist", { name: "Captures" })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("xkg-new-layout"))).toBe("1");
-});
 
 test("each row says how far its capture got, and the tabs filter", async ({ page }) => {
   await open(page);
@@ -94,7 +78,6 @@ test("a capture from the bottom bar shows on top with Hand off and Open", async 
   const FRESH = { ...WORST_CAPTURE, filename: "2026-10-29-why-rag-fails.md" };
   let listed = 0;
   await signIn(page);
-  await page.addInitScript(() => localStorage.setItem("xkg-new-layout", "1"));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: WEEKS } }));
   await page.route("**/api/captures", (r) => {
     listed++;
@@ -147,15 +130,14 @@ test("a failed capture says why and keeps what was pasted", async ({ page }) => 
   await expect(page.getByRole("textbox", { name: "Content to capture" })).toHaveValue("some notes");
 });
 
-test("the new home offers Add lines for older captures", async ({ page }) => {
+test("the home offers Add lines for older captures", async ({ page }) => {
   const bodies: unknown[] = [];
-  await page.route("**/api/captures/use-it-when", async (r) => {
+  await open(page, () => page.route("**/api/captures/use-it-when", async (r) => {
     const body = r.request().postDataJSON() as { estimate?: boolean };
     if (body.estimate) return r.fulfill({ json: { captures: 7, usd: 0.012, reasoning: false, scope: "7:o/r" } });
     bodies.push(body);
     return r.fulfill({ json: { written: 6, skipped: 1, none: 0, failed: 0, next: null, total: 7 } });
-  });
-  await open(page);
+  }));
   const card = page.getByRole("region", { name: "Use it when lines" });
   await expect(card.getByText("About $0.01 on your AI key.", { exact: false })).toBeVisible();
   await card.getByRole("button", { name: "Add lines" }).tap();

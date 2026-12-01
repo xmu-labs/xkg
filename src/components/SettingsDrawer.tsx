@@ -8,7 +8,6 @@ import { speedRow } from "@/lib/model-speed";
 import CodeRepos from "./CodeRepos";
 import AiSpend from "./AiSpend";
 import { money, type SpendSummary } from "@/lib/spend-format";
-import { setNewLayout, useNewLayout } from "@/lib/new-layout";
 import { ALWAYS_ON_APPS, ALWAYS_ON_LINE } from "@/lib/always-on-line";
 
 /** Dispatch on window to open the drawer on Settings. */
@@ -61,11 +60,6 @@ const EFFORT_OPTIONS: ReadonlyArray<{ value: Effort | null; label: string }> = [
 ];
 
 type Theme = "light" | "dark";
-
-const MENU_PAGES: ReadonlyArray<{ href: string; label: string; hint?: string }> = [
-  { href: "/", label: "Capture" },
-  { href: "/knowledge", label: "Your knowledge", hint: "Everything you captured" },
-];
 
 /** Matches --motion-sheet-out: the panel unmounts once its slide-out ends. */
 const SHEET_OUT_MS = 200;
@@ -188,7 +182,6 @@ export default function SettingsDrawer({
   const [theme, setTheme] = useState<Theme>(() =>
     typeof document === "undefined" ? "dark" : readTheme(),
   );
-  const newLayout = useNewLayout();
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -386,17 +379,10 @@ export default function SettingsDrawer({
     else router.push(href);
   }
 
-  /** Opens Settings scrolled to one section (the new layout's menu links there). */
+  /** Opens Settings scrolled to one section (the menu links there). */
   function openSettingsAt(id: string) {
     setView("settings");
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
-  }
-
-  /** The home swaps its whole screen, so the menu closes first and the layout changes once it's gone. */
-  function chooseLayout(on: boolean) {
-    if (on === newLayout) return;
-    close();
-    window.setTimeout(() => setNewLayout(on), SHEET_OUT_MS);
   }
 
   function chooseTheme(next: Theme) {
@@ -746,42 +732,12 @@ export default function SettingsDrawer({
                   <span className="block text-xs truncate" style={{ color: "var(--fg-muted)" }}>{me ? `@${me.githubUsername}` : ""}</span>
                 </span>
               </button>
-              {newLayout ? (
-                <NewMenuLinks pathname={pathname} go={go} openSettingsAt={openSettingsAt} />
-              ) : (
-                <ul className="stack-1">
-                  {MENU_PAGES.map((p) => (
-                    <li key={p.href}>
-                      <Link
-                        href={p.href}
-                        onClick={(e) => go(e, p.href)}
-                        aria-current={pathname === p.href ? "page" : undefined}
-                        className="flex flex-col justify-center min-h-12 px-3 py-2 rounded-xl"
-                        style={{ color: "var(--fg)", background: pathname === p.href ? "var(--gold-faint)" : undefined }}
-                      >
-                        <span className="text-[15px] font-medium">{p.label}</span>
-                        {p.hint && <span className="text-xs" style={{ color: "var(--fg-muted)" }}>{p.hint}</span>}
-                      </Link>
-                    </li>
-                  ))}
-                  <li>
-                    <button type="button" onClick={() => setView("settings")}
-                      className="w-full flex items-center min-h-12 px-3 py-2 rounded-xl text-left text-[15px] font-medium"
-                      style={{ color: "var(--fg)" }}>
-                      Settings
-                    </button>
-                  </li>
-                </ul>
-              )}
+              <MenuLinks pathname={pathname} go={go} openSettingsAt={openSettingsAt} />
               {me?.knowledgeRepo && (
                 <p className="mt-auto pt-6 px-3 text-xs leading-relaxed wrap-anywhere" style={{ color: "var(--fg-muted)" }}>
                   Stored in your GitHub repo<br />
-                  {newLayout ? (
-                    <a href={`https://github.com/${me.knowledgeRepo}`} target="_blank" rel="noopener noreferrer"
-                      className="underline underline-offset-2" style={{ color: "var(--fg)" }}>{me.knowledgeRepo} ↗</a>
-                  ) : (
-                    <span style={{ color: "var(--fg)" }}>{me.knowledgeRepo}</span>
-                  )}
+                  <a href={`https://github.com/${me.knowledgeRepo}`} target="_blank" rel="noopener noreferrer"
+                    className="underline underline-offset-2" style={{ color: "var(--fg)" }}>{me.knowledgeRepo} ↗</a>
                 </p>
               )}
             </nav>
@@ -1268,33 +1224,6 @@ export default function SettingsDrawer({
                       })}
                     </div>
                   </div>
-                  <div>
-                    <p className="card-title mb-2" style={{ color: "var(--fg)" }}>Layout</p>
-                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Layout">
-                      {([[false, "Current"], [true, "New"]] as const).map(([value, label]) => {
-                        const active = newLayout === value;
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => chooseLayout(value)}
-                            aria-pressed={active}
-                            className="rounded-xl py-2 text-sm font-medium"
-                            style={{
-                              background: active ? "var(--gold)" : "transparent",
-                              color: active ? "var(--btn-fg)" : "var(--fg)",
-                              border: `1px solid ${active ? "var(--gold)" : "var(--gold-mid)"}`,
-                            }}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-xs leading-relaxed mt-1.5" style={{ color: "var(--fg-muted)" }}>
-                      Try the new layout: your captures and the paste box on one screen. Saved in this browser only.
-                    </p>
-                  </div>
                   <div style={{ borderTop: "1px solid var(--gold-faint)", paddingTop: 16 }}>
                     <p className="card-title" style={{ color: "var(--fg)" }}>Version</p>
                     <p className="text-xs mt-0.5 tabular-nums" style={{ color: "var(--fg-muted)" }}>
@@ -1416,11 +1345,11 @@ function Icon({ name }: { name: string }) {
 }
 
 /**
- * The new layout's menu: one home (Your knowledge), Rules for your AI, then
+ * The menu: one home (Your knowledge), Rules for your AI, then
  * what used to sit deep in Settings, under "Your AI": connecting it, code
  * repos and spend. Counts load when the menu opens and stay hidden on failure.
  */
-function NewMenuLinks({ pathname, go, openSettingsAt }: {
+function MenuLinks({ pathname, go, openSettingsAt }: {
   pathname: string | null;
   go: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
   openSettingsAt: (id: string) => void;

@@ -23,7 +23,7 @@ async function capture(page: Page, json: unknown, me: Record<string, unknown> = 
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByTestId("saved")).toBeVisible();
+  await expect(page.getByTestId("just-captured")).toBeVisible();
 }
 
 /** Answers PATCH /api/me like the server: the profile with the body applied. Returns the bodies sent. */

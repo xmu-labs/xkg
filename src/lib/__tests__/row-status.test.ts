@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { rowStatus } from "@/lib/row-status";
 
-/** The one status line each capture row shows in the new layout. */
+/** The one status line each capture row shows on the home. */
 describe("rowStatus", () => {
   // protects: nothing happened yet means no line; fails_when: an empty status shows; no_claim: progress rules
   it("is null with no progress", () => {

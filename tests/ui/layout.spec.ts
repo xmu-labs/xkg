@@ -2,16 +2,16 @@ import { test, expect, signIn, WORST_CAPTURE, WORST_ME, openSettings } from "./f
 
 // M3 (XKG-11): one composer, a reachable Capture button, quieter Settings.
 
-test("title and paste field are one composer surface", async ({ page }) => {
+test("the paste field and Capture are one composer surface, with no Title field", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
   const composer = page.locator("[data-composer]");
-  await expect(composer.getByLabel("Title")).toBeVisible();
   await expect(composer.getByLabel("Content to capture")).toBeVisible();
-  // The fields sit borderless inside the card; only the card draws an edge.
-  for (const label of ["Title", "Content to capture"]) {
-    await expect(composer.getByLabel(label)).toHaveCSS("border-top-width", "0px");
-  }
+  await expect(composer.getByRole("button", { name: "Capture", exact: true })).toBeVisible();
+  // The field sits borderless inside the card; only the card draws an edge.
+  await expect(composer.getByLabel("Content to capture")).toHaveCSS("border-top-width", "0px");
+  // The AI writes the title.
+  await expect(page.getByLabel("Title")).toHaveCount(0);
 });
 
 test("on a short phone screen Capture stays on screen above the fold", async ({ page }) => {
@@ -44,7 +44,7 @@ test("an invented capture type reads as words, not a slug", async ({ page }) => 
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByText("Podcast episode transcript", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("just-captured").getByText(/· Podcast episode transcript$/)).toBeVisible();
 });
 
 test("Settings shows Save name only once the name changes", async ({ page }) => {

@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import ApplyIt, { ApplyFiles, applyWhere, explainFiles } from "@/components/ApplyIt";
+import { ApplyFiles, applyWhere, explainFiles } from "@/components/ApplyIt";
 import HandOff from "@/components/HandOff";
-import { useNewLayout } from "@/lib/new-layout";
 import { captureTrail, type StepState, type TrailStep } from "@/lib/capture-trail";
 import Backdrop from "@/components/Backdrop";
 import SettingsDrawer, { type Me } from "@/components/SettingsDrawer";
@@ -71,9 +70,8 @@ function CaptureLoader({ filename }: { filename: string }) {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : TRY_AGAIN));
   }, [filename]);
 
-  const newLayout = useNewLayout();
-  // In the new layout the captures list is the home.
-  const back = newLayout ? "/" : `/knowledge${capture && capture.status !== "inbox" ? `?tab=${capture.status}` : ""}`;
+  // Back to the home, on the tab that lists this capture.
+  const back = capture && capture.status !== "inbox" ? `/?tab=${capture.status}` : "/";
 
   return (
     <>
@@ -90,146 +88,9 @@ function CaptureLoader({ filename }: { filename: string }) {
 
       {error && <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{error}</p>}
       {!capture && !error && <p className="text-sm" style={{ color: "var(--fg-muted)" }}>Loading…</p>}
-      {capture && (newLayout
-        ? <TrailView capture={capture} onCapture={setCapture} />
-        : <CaptureView capture={capture} onCapture={setCapture} />)}
+      {capture && <TrailView capture={capture} onCapture={setCapture} />}
     </main>
     </>
-  );
-}
-
-function CaptureView({ capture: c, onCapture }: { capture: CaptureDetail; onCapture: (c: CaptureDetail) => void }) {
-  const meta = [c.date && shortDate(c.date), c.type && (TYPE_LABELS[c.type] ?? c.type), STATUS_LABELS[c.status]].filter(Boolean).join(" · ");
-  return (
-    <div className="w-full min-w-0 stack-3">
-      <div className="stack-1.5">
-        <h1 className="text-xl font-semibold leading-snug" style={{ color: "var(--fg)" }}>{c.title}</h1>
-        <p className="text-sm" style={{ color: "var(--fg-muted)" }}>{meta}</p>
-        {c.url && (
-          <a href={c.url} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-medium py-1" style={{ color: "var(--gold)" }}>
-            Read the source on {domain(c.url)} ↗
-          </a>
-        )}
-      </div>
-
-      {c.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {c.tags.map((tag) => (
-            <span key={tag} className="text-[11px] px-2.5 py-1 rounded-full font-medium"
-              style={{ background: "var(--gold-faint)", color: "var(--gold)", border: "1px solid var(--gold-low)" }}>
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {c.lowConfidence && (
-        <p role="note" className="text-sm leading-relaxed" style={{ color: "var(--danger)" }}>
-          The extraction was unsure. Check the source before you act on it.
-        </p>
-      )}
-
-      {c.coreIdea && (
-        <Card label="Core idea">
-          <p className="text-sm leading-relaxed" style={{ color: "var(--fg)" }}>{c.coreIdea}</p>
-        </Card>
-      )}
-
-      {c.useItWhen && (
-        <Card label="When it helps">
-          <p className="text-sm leading-relaxed" style={{ color: "var(--fg)" }}>{c.useItWhen}</p>
-        </Card>
-      )}
-
-      <ApplyIt
-        where={applyWhere(c.where)}
-        advice={c.advice}
-        handoff={c.where?.repo && c.status !== "archived" ? {
-          filename: `${c.status}/${c.filename}`,
-          repos: [c.where.repo, ...(c.where.also ?? []).map((a) => a.repo)],
-          handoffs: c.handoffs ?? [],
-        } : undefined}
-        explain={c.where?.repo ? {
-          auto: c.where.fit === "Strong fit",
-          onRequest: async () => {
-            if (!c.where) return;
-            const files = await explainFiles(c.filename, c.where.files);
-            onCapture({ ...c, where: { ...c.where, files } });
-          },
-        } : undefined}
-      />
-
-      {c.takeaways.length > 0 && (
-        <Card label="Takeaways">
-          <ul className="stack-2.5">
-            {c.takeaways.map((t, i) => (
-              <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
-                <span className="mt-0.5 shrink-0 select-none" style={{ color: "var(--gold)" }}>–</span>
-                <span style={{ color: "var(--fg-muted)" }}>{t}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {c.applications.length > 0 && (
-        <Card label={c.applications.length > 1 ? `Applied ${c.applications.length} times` : "Applied"} testId="applied">
-          <ul className="stack-2">
-            {c.applications.map((a, i) => (
-              <li key={i} className="text-sm leading-relaxed" style={{ color: "var(--fg-muted)" }}>
-                <span style={{ color: "var(--fg)" }}>{shortDate(a.date)}</span>
-                {a.commit && <> · commit <code className="font-mono text-[12px]">{a.commit.slice(0, 7)}</code></>}
-                {a.target && <> · <code className="font-mono text-[12px]">{a.target}</code></>}
-                {a.outcome && <> · {a.outcome}</>}
-                {a.note && <span className="block">{a.note}</span>}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {c.links.length > 0 && (
-        <Card label="Links to memory" testId="links">
-          <ul className="stack-1">
-            {c.links.map((l) => (
-              <li key={l.name}>
-                <Link href={captureHref(l.name)} className="block rounded-xl py-2 min-h-11">
-                  <span className="block text-sm font-medium leading-snug" style={{ color: "var(--fg)" }}>{l.summary || l.slug.replace(/-/g, " ")}</span>
-                  {l.note && <span className="block text-xs leading-relaxed mt-0.5" style={{ color: "var(--fg-muted)" }}>{l.note}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {c.evidence.length > 0 && (
-        <details className="rounded-2xl p-4 min-w-0" style={CARD_STYLE}>
-          <summary className="eyebrow cursor-pointer min-h-6" style={{ color: "var(--gold)" }}>Show evidence</summary>
-          <div className="stack-3 pt-3">
-            {c.evidence.map((e) => (
-              <div key={e.label} className="stack-1.5">
-                <p className="text-xs font-medium" style={{ color: "var(--fg)" }}>{e.label}</p>
-                {e.quotes.map((q, i) => (
-                  <blockquote key={i} className="text-sm pl-3 leading-relaxed"
-                    style={{ color: "var(--fg-muted)", borderLeft: "2px solid var(--gold-quote)" }}>
-                    {q}
-                  </blockquote>
-                ))}
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-
-      <p className="text-xs text-center pt-1">
-        <a href={c.fileUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2" style={{ color: "var(--fg-muted)" }}>
-          Open in GitHub
-        </a>
-      </p>
-
-      {c.status === "inbox" && <Actions filename={c.filename} />}
-    </div>
   );
 }
 
@@ -242,7 +103,7 @@ const DOT: Record<StepState, React.CSSProperties> = {
 const FIT_COLOR: Record<string, string> = { "Strong fit": "var(--fit-strong)", "Possible fit": "var(--fit-possible)" };
 
 /**
- * The new layout's capture page: the capture's trail from learned to applied
+ * The capture page: the capture's trail from learned to applied
  * (Captured, Matched, Handed off, Applied), then the rest of the file folded.
  */
 function TrailView({ capture: c, onCapture }: { capture: CaptureDetail; onCapture: (c: CaptureDetail) => void }) {
@@ -334,7 +195,7 @@ function TrailView({ capture: c, onCapture }: { capture: CaptureDetail; onCaptur
         </a>
       </p>
 
-      {c.status === "inbox" && <Actions filename={c.filename} home="/" />}
+      {c.status === "inbox" && <Actions filename={c.filename} />}
     </div>
   );
 }
@@ -409,7 +270,7 @@ function StepBody({ step: s, capture: c, onCapture }: { step: TrailStep; capture
   return text || null;
 }
 
-function Actions({ filename, home = "/knowledge" }: { filename: string; home?: string }) {
+function Actions({ filename }: { filename: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -420,7 +281,7 @@ function Actions({ filename, home = "/knowledge" }: { filename: string; home?: s
     setError("");
     try {
       await post("/api/captures/" + action, { filename });
-      router.push(home);
+      router.push("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : TRY_AGAIN);
       setBusy(false);

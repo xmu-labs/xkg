@@ -1,8 +1,8 @@
 import { test, expect, signIn } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// The new layout's capture page (XKG-245): the capture's trail from learned
-// to applied, with the rest of the file folded below. Off = today's page.
+// The capture page (XKG-245): the capture's trail from learned to applied,
+// with the rest of the file folded below.
 
 const LONG_URL = "https://northwind-industries-holdings.example.com/blog/2026/10/retrieval-augmented-generation-evaluation-harness-open-source-release";
 const NAME = "2026-11-30-why-rag-fails";
@@ -22,9 +22,8 @@ const DETAIL = {
   fileUrl: `https://github.com/o/k/blob/main/inbox/${NAME}.md`,
 };
 
-async function open(page: Page, capture: Record<string, unknown> = DETAIL, { on = true } = {}) {
+async function open(page: Page, capture: Record<string, unknown> = DETAIL) {
   await signIn(page);
-  if (on) await page.addInitScript(() => localStorage.setItem("xkg-new-layout", "1"));
   await page.route("**/api/captures/read?*", (r) => r.fulfill({ json: { capture } }));
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: [] } }));
   await page.route("**/api/apply-stats", (r) => r.fulfill({ json: { weeks: [] } }));
@@ -54,7 +53,7 @@ test("opening a capture shows its trail: captured, matched, handed off, applied"
   await expect(page.getByText("Measure recall@k before tuning prompts.")).toBeVisible();
   await expect(page.getByText("<script>window.pwned = true</script>")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { pwned?: boolean }).pwned)).toBeUndefined();
-  // Back goes to the home, which is the captures list in the new layout.
+  // Back goes to the home, which is the captures list.
   await expect(page.getByRole("link", { name: "← Your knowledge" })).toHaveAttribute("href", "/");
 });
 
@@ -117,12 +116,6 @@ test("archive from the trail page goes back home", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Archive" }).tap();
   await expect(page).toHaveURL(/\/$/);
-});
-
-test("with the switch off, the capture page is today's", async ({ page }) => {
-  await open(page, DETAIL, { on: false });
-  await expect(page.getByTestId("apply-it")).toBeVisible();
-  await expect(page.getByTestId("trail")).toHaveCount(0);
 });
 
 test("the trail doesn't scroll sideways at 320 px", async ({ page }) => {

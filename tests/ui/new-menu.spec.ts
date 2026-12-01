@@ -1,7 +1,7 @@
 import { test, expect, signIn, openMenu, WORST_REPO } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// The new layout's menu (XKG-246): one home, Rules for your AI, and what used
+// The menu (XKG-246): one home, Rules for your AI, and what used
 // to hide deep in Settings (connect, code repos, spend) under "Your AI".
 
 const CAPTURES = [
@@ -11,7 +11,6 @@ const CAPTURES = [
 
 async function open(page: Page, path = "/") {
   await signIn(page);
-  await page.addInitScript(() => localStorage.setItem("xkg-new-layout", "1"));
   await page.route("**/api/code-repos", (r) => r.fulfill({ json: { repos: [{ repo: "o/app" }, { repo: "o/web" }] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { month: { calls: 12, tokensIn: 1000, tokensOut: 200, costUsd: 1.84, unpricedCalls: 0 }, budgetUsd: null } }));
   await page.route("**/api/captures", (r) => r.fulfill({ json: { captures: CAPTURES } }));
@@ -56,10 +55,3 @@ test("Rules for your AI has its own page, with tags most used first", async ({ p
   await expect(page.getByRole("link", { name: "← Your knowledge" })).toHaveAttribute("href", "/");
 });
 
-test("with the switch off, the menu is today's", async ({ page }) => {
-  await signIn(page);
-  await page.goto("/");
-  await openMenu(page);
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Capture", exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog").getByText("Your AI", { exact: true })).toHaveCount(0);
-});

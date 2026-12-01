@@ -5,10 +5,10 @@ import { test, expect, signIn, WORST_CAPTURE, WORST_ME, WORST_REPO, openSettings
 const TAGLINE = "Learn it once. Your AI applies it.";
 const FILE_URL = "https://github.com/ola/xkg-knowledge/blob/main/inbox/" + WORST_CAPTURE.filename;
 
-test("the capture screen leads with the tagline and says how it works", async ({ page }) => {
+test("the home says how it works, and its page description is the tagline", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
-  await expect(page.getByText(TAGLINE, { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing saved yet. Paste a link, a doc or notes below, and xkg saves what's worth keeping.")).toBeVisible();
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", TAGLINE);
 });
 
@@ -16,7 +16,7 @@ test("the capture screen has no helper line under the composer", async ({ page }
   await signIn(page);
   await page.goto("/");
   await expect(page.getByText(/Paste a link or a note|Paste anything you want your AI to know/)).toHaveCount(0);
-  await expect(page.getByLabel("Content to capture")).toHaveAttribute("placeholder", /^Paste anything/);
+  await expect(page.getByLabel("Content to capture")).toHaveAttribute("placeholder", /^Paste a link/);
 });
 
 test("login uses the same tagline", async ({ page }) => {
@@ -24,16 +24,15 @@ test("login uses the same tagline", async ({ page }) => {
   await expect(page.getByText(TAGLINE, { exact: true })).toBeVisible();
 });
 
-test("the result says where it was saved and what to do next", async ({ page }) => {
+test("a fresh capture says it was captured and opens its page", async ({ page }) => {
   await signIn(page);
   await page.route("**/api/capture", (r) => r.fulfill({ json: { ...WORST_CAPTURE, fileUrl: FILE_URL } }));
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.getByText("Added to your knowledge")).toBeVisible();
-  await expect(page.getByRole("link", { name: WORST_CAPTURE.filename })).toHaveAttribute("href", FILE_URL);
-  await expect(page.getByText("Apply it", { exact: true })).toBeVisible();
-  await expect(page.getByText(/brief me on what I saved today/)).toBeVisible();
+  const card = page.getByTestId("just-captured");
+  await expect(card.getByRole("status")).toContainText("Just captured");
+  await expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", `/knowledge/${WORST_CAPTURE.filename.replace(/\.md$/, "")}`);
 });
 
 test("a failed capture says what failed and what to do", async ({ page }) => {
@@ -42,7 +41,7 @@ test("a failed capture says what failed and what to do", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Content to capture").fill("x");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.locator("main").getByRole("alert")).toHaveText("Couldn't capture that. Try again in a moment.");
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Couldn't capture that. Try again in a moment.");
 });
 
 test("a page xkg couldn't read says why, saves nothing and keeps the link (XKG-116)", async ({ page }) => {
@@ -53,8 +52,8 @@ test("a page xkg couldn't read says why, saves nothing and keeps the link (XKG-1
   const input = page.getByLabel("Content to capture");
   await input.fill("https://example.com/register/webinar");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
-  await expect(page.locator("main").getByRole("alert")).toHaveText(reason);
-  await expect(page.getByText("Added to your knowledge")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(reason);
+  await expect(page.getByTestId("just-captured")).toHaveCount(0);
   await expect(input).toHaveValue("https://example.com/register/webinar");
 });
 
