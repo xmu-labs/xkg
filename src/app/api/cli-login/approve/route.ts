@@ -42,7 +42,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     if (!login) return expiredPage();
 
     const button = (action: string, label: string, primary: boolean) =>
-      `<button type="submit" name="action" value="${action}" style="flex:${primary ? 2 : 1};padding:12px;border-radius:10px;${primary ? "border:none;background:var(--btn);color:var(--btn-fg);font-weight:600;" : "border:1px solid var(--line);background:transparent;color:var(--fg);"}font-size:0.9rem;cursor:pointer;">${label}</button>`;
+      `<button type="submit" name="action" value="${action}" style="flex:${primary ? 2 : 1};padding:12px;border-radius:12px;${primary ? "border:none;background:var(--btn);color:var(--btn-fg);font-weight:600;" : "border:1px solid var(--line);background:transparent;color:var(--fg);"}font-size:0.9rem;cursor:pointer;">${label}</button>`;
     return page(
       "Connect this computer?",
       p(`<strong>${escapeHtml(login.label)}</strong> wants to use your xkg account from the command line.`) +

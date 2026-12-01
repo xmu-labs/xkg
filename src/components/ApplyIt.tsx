@@ -173,8 +173,7 @@ export function ApplyFiles({ where, explain }: { where: ApplyItWhere; explain?: 
       </div>
     )}
     {needs && state === "idle" && (!(explain?.auto || stale) || answered) && (
-      <button type="button" onClick={run} className="inline-flex items-center min-h-11 px-4 rounded-full text-sm font-medium"
-        style={{ color: "var(--gold)", border: "1px solid var(--gold-low)" }}>
+      <button type="button" onClick={run} className="btn-secondary inline-flex items-center min-h-11 px-4 rounded-xl text-sm font-medium">
         Why and how
       </button>
     )}
