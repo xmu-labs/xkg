@@ -229,6 +229,57 @@ describe("backfillPage", () => {
     for (const p of puts) expect(files.get(p.path)).toContain("use_it_when: Use it when shared work keeps getting dropped.\n");
   });
 
+  it("adds the missing opening when the model's line skips it", async () => {
+    const shapes: Array<[string, string]> = [
+      ['{"use_it_when": "shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ['{"use_it_when": "When shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ['{"use_it_when": "If shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ['{"use_it_when": "Use this when shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ['{"use_it_when": "Use when shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ['{"use_it_when": "Use it if shared work keeps getting dropped."}', "Use it when shared work keeps getting dropped."],
+      ["When shared work keeps getting dropped.", "Use it when shared work keeps getting dropped."],
+    ];
+    for (const [raw, line] of shapes) {
+      files.clear();
+      files.set("inbox/2026-10-01-a.md", capture("a"));
+      modelAnswer = raw;
+      expect(await backfillPage(user, { limit: 5 }), raw).toMatchObject({ written: 1, failed: 0 });
+      expect(files.get("inbox/2026-10-01-a.md")).toContain(`use_it_when: ${line}\n`);
+    }
+  });
+
+  it("still refuses a line that names a topic or bare prose with no JSON", async () => {
+    files.set("inbox/2026-10-01-a.md", capture("a"));
+    for (const raw of ['{"use_it_when": "Alerts and on-call rotations."}', "here is my answer about alerts"]) {
+      modelAnswer = raw;
+      expect(await backfillPage(user, { limit: 5 }), raw).toMatchObject({ written: 0, failed: 1 });
+    }
+  });
+
+  it("logs only how a refused line opens, never its words", async () => {
+    files.set("inbox/2026-10-01-a.md", capture("a"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = async (line: string) => {
+      warn.mockClear();
+      modelAnswer = { use_it_when: line };
+      await backfillPage(user, { limit: 5 });
+      return warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    };
+    expect(await logged("Alerts and on-call rotations.")).toContain("wrong start: capitalized");
+    const email = await logged("<alice@example.com> should own it.");
+    expect(email).toContain("wrong start: other");
+    expect(email).not.toContain("alice");
+    expect(await logged("This applies to on-call teams.")).toContain("wrong start: this");
+    warn.mockRestore();
+  });
+
+  it("shows the model the full opening in its examples", async () => {
+    files.set("inbox/2026-10-01-a.md", capture("a"));
+    await backfillPage(user, { limit: 5 });
+    expect(lastPrompt).toContain('{\\"use_it_when\\": \\"Use it when ...\\"}');
+    expect(lastPrompt).not.toMatch(/for example \\"too many/);
+  });
+
   it("records 'none' however the model writes it", async () => {
     for (const [i, raw] of ['{"use_it_when": "None."}', '{"use_it_when": "NONE"}', "none"].entries()) {
       files.clear();
