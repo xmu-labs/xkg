@@ -256,15 +256,21 @@ describe("backfillPage", () => {
     }
   });
 
-  it("logs only the first word of a line it refuses, never the line", async () => {
+  it("logs only how a refused line opens, never its words", async () => {
     files.set("inbox/2026-10-01-a.md", capture("a"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    modelAnswer = { use_it_when: "Alerts and on-call rotations." };
-    await backfillPage(user, { limit: 5 });
-    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    const logged = async (line: string) => {
+      warn.mockClear();
+      modelAnswer = { use_it_when: line };
+      await backfillPage(user, { limit: 5 });
+      return warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    };
+    expect(await logged("Alerts and on-call rotations.")).toContain("wrong start: capitalized");
+    const email = await logged("<alice@example.com> should own it.");
+    expect(email).toContain("wrong start: other");
+    expect(email).not.toContain("alice");
+    expect(await logged("This applies to on-call teams.")).toContain("wrong start: this");
     warn.mockRestore();
-    expect(logged).toContain('wrong start: "Alerts"');
-    expect(logged).not.toContain("on-call");
   });
 
   it("shows the model the full opening in its examples", async () => {

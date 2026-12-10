@@ -122,9 +122,20 @@ export function withOpening(raw: string, inField: boolean): string {
   return raw;
 }
 
-/** First word of a refused line, for the log: enough to see its shape, never its content. */
-function firstWord(raw: unknown): string {
-  return typeof raw === "string" ? (raw.replace(WRAP, "").split(/\s+/)[0] ?? "").slice(0, 20) : typeof raw;
+/** Opening words common enough to log as they are: no capture content can hide in them. */
+const KNOWN_OPENINGS = new Set(["a", "an", "the", "this", "it", "use", "useful", "helpful", "relevant", "apply", "applies", "consider", "whenever", "during", "for", "to", "in", "on", "after", "before", "once", "while", "you"]);
+
+/**
+ * How a refused line opens, for the log: a common opening word as it is,
+ * else only its kind ("capitalized", "lowercase", "other"). Never model output
+ * that could carry a name, an address or a capture's topic.
+ */
+export function openingShape(raw: unknown): string {
+  if (typeof raw !== "string") return typeof raw;
+  const word = raw.replace(WRAP, "").split(/\s+/)[0] ?? "";
+  const plain = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (KNOWN_OPENINGS.has(plain)) return plain;
+  return /^[A-Z]/.test(word) ? "capitalized" : /^[a-z]/.test(word) ? "lowercase" : "other";
 }
 
 /**
@@ -152,7 +163,7 @@ export function readLineAnswer(raw: string): { line: string } | { problem: Answe
   }
   if (typeof field === "string" && NONE.test(field)) return { line: "none" };
   const checked = checkUseItWhen(typeof field === "string" ? withOpening(field, true) : field);
-  if (checked.broke === "wrong-start") console.warn(`[use-it-when] wrong start: ${JSON.stringify(firstWord(field))}`);
+  if (checked.broke === "wrong-start") console.warn(`[use-it-when] wrong start: ${openingShape(field)}`);
   return checked.broke === null ? { line: checked.line } : { problem: `model-${checked.broke}` };
 }
 
