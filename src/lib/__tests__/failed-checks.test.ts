@@ -402,6 +402,16 @@ describe("what goes with a failed check", () => {
     expect(out.text).toContain("Couldn't check for waiting handoffs this time.");
   });
 
+  // The "couldn't check" line is not a handoff, so the failure stays a tool error
+  it("a failed check stays an error when the handoff lookup also drops", async () => {
+    files["HANDOFFS.md"] = HANDOFF;
+    files[A] = "drop";
+    answers = [""];
+    const out = await call("briefing", { project_context: "Project: other" });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain(FAILED);
+  });
+
   // SCN-15
   it.each([
     ["project briefing", PROJECT],

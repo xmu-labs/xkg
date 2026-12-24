@@ -29,7 +29,7 @@ import { linkCapture } from "@/lib/linking";
 import { matchCapture, whereLine, writeWhereSection } from "@/lib/where";
 import { appendHandoffLog, queueStrongFit } from "@/lib/handoffs";
 import { appliedHandoff, closeHandoff, closedNote, fillApply, outcomeOf, recordAnswer, revertedOn, unknownOutcome, unknownOutcomeReply, type Closed } from "@/lib/handoff-outcomes";
-import { handoffMention, handoffNote, handoffOffer, handoffRows, knownRepos } from "@/lib/handoff-offer";
+import { HANDOFFS_UNCHECKED, handoffMention, handoffNote, handoffOffer, handoffRows, knownRepos } from "@/lib/handoff-offer";
 import { repoName } from "@/lib/code-repos";
 import { applyStats, archiveCapture, checkCapture, clampWeeks, deleteCapture, inboxPage, parseIndexRows, type LinkCheck } from "@/lib/captures";
 import { briefingCandidate, formatBriefing, inboxBriefing, listsCaptures, lostNote, selectRanked } from "@/lib/briefing";
@@ -477,7 +477,8 @@ export async function handleDeleteCapture(user: User, args: { filename: string }
 /**
  * Runs one step of a capture check. Any failure becomes an error that says the
  * check didn't finish, so the agent never reads it as "nothing fits". The log
- * keeps the error's name and status only: its message may quote private text.
+ * keeps the error's name, kind and status, never its message, which may quote
+ * private text.
  */
 async function checked<T>(user: User, step: () => Promise<T>): Promise<T> {
   try {
@@ -674,7 +675,7 @@ export async function handleBriefing(
     return withOffer(task ? await taskBriefing(user, task, args) : await projectBriefing(user, args));
   } catch (err) {
     // A handoff that is waiting stays visible next to the failure; alone, the failure is a tool error.
-    if (offer && err instanceof CheckFailedError) return withOffer(err.message);
+    if (offer && offer !== HANDOFFS_UNCHECKED && err instanceof CheckFailedError) return withOffer(err.message);
     throw err;
   }
 }

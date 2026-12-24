@@ -221,6 +221,9 @@ async function waitingHandoffs(user: OfferUser, rows: HandoffRow[]): Promise<Map
 
 const sameName = (repo: string, name: string) => repo.split("/").pop()!.toLowerCase() === name.toLowerCase();
 
+/** Said instead of the waiting handoffs when they couldn't be looked up. It is not an offer. */
+export const HANDOFFS_UNCHECKED = "Couldn't check for waiting handoffs this time.";
+
 /**
  * What a caller without `repo` gets about waiting handoffs. With a project
  * name (a hook's `Project:` line) that exactly one known repo carries, the
@@ -235,7 +238,7 @@ export async function handoffMention(user: OfferUser, context: string | null): P
     return await mention(user, context);
   } catch (err) {
     console.error("[handoff] mention failed:", err instanceof Error ? err.name : "unknown");
-    return "Couldn't check for waiting handoffs this time.";
+    return HANDOFFS_UNCHECKED;
   }
 }
 
