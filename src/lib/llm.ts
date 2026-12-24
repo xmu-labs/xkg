@@ -8,7 +8,8 @@ import { LLM_PROVIDERS, PROVIDERS } from "./providers";
 import { recordSpend } from "./llm-spend";
 import { buildSource, buildExtractionInput, checkClaims, sourceFrontmatter, renderEvidenceSection, renderSourceSection, sourceText } from "./evidence";
 import { NoCoreIdeaError } from "./empty-capture";
-import type { ExtractedCapture, SourceSnapshot, ContentType, RelevanceResult, SynthesisResult, ApplicationSuggestion, SourceType, LlmProvider, LlmEffort, LlmSettings } from "./types";
+import { CheckFailedError, UNREADABLE_ANSWER } from "./friendly-error";
+import type { ExtractedCapture, SourceSnapshot, ContentType, SynthesisResult, ApplicationSuggestion, SourceType, LlmProvider, LlmEffort, LlmSettings } from "./types";
 
 // ── Config ──
 
@@ -853,14 +854,18 @@ RULES:
 - Prefer captures whose takeaways are directly actionable for the described task
 - Use the exact filename/path from the index rows`;
 
-/** Rank captures by semantic relevance to a task description. */
+/**
+ * Rank captures by semantic relevance to a task description. Returns the
+ * model's list unchecked (see selectRanked), and throws when the answer isn't
+ * a list, so a broken answer is never read as "nothing fits".
+ */
 export async function rankByRelevance(
   apiKey: string,
   taskContext: string,
   indexContent: string,
   maxResults: number = 5,
   llm: LlmConfig = "anthropic",
-): Promise<RelevanceResult[]> {
+): Promise<unknown[]> {
   const userMessage = `TASK CONTEXT:
 ${taskContext}
 
@@ -869,20 +874,24 @@ Return the top ${maxResults} most relevant captures.
 INDEX OF CAPTURES:
 ${indexContent}`;
 
-  const rawText = (await callLlm({
+  const rawText = await callLlm({
     llm,
     apiKey,
     system: RANKING_PROMPT,
     user: userMessage,
-    maxTokens: 600,
-  })) || "[]";
-  const rawJson = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    // One result is about 60 tokens; more than 5 need more room than the usual 600.
+    maxTokens: Math.max(600, maxResults * 120),
+  });
+  const rawJson = rawText.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
 
+  let parsed: unknown;
   try {
-    return JSON.parse(rawJson) as RelevanceResult[];
+    parsed = JSON.parse(rawJson);
   } catch {
-    return [];
+    parsed = null;
   }
+  if (!Array.isArray(parsed)) throw new CheckFailedError(UNREADABLE_ANSWER);
+  return parsed;
 }
 
 // ── Knowledge synthesis ──
@@ -958,13 +967,15 @@ ${taskContext}
 RELEVANT CAPTURES:
 ${captureContents.map((c, i) => `--- Capture ${i + 1} ---\n${c}`).join("\n\n")}`;
 
-  return (await callLlm({
+  const text = await callLlm({
     llm,
     apiKey,
     system: APPLICATION_PROMPT,
     user: userMessage,
     maxTokens: 1200,
-  })) || "No applicable suggestions could be generated.";
+  });
+  if (!text.trim()) throw new CheckFailedError(UNREADABLE_ANSWER);
+  return text;
 }
 
 // ── Implementation plan generation ──

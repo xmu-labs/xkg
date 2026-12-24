@@ -34,6 +34,8 @@ vi.mock("../github", () => ({
   githubPut: vi.fn(),
   githubDelete: vi.fn(),
   readFile: (...a: unknown[]) => readFile(...a),
+  readFileStrict: (...a: unknown[]) => readFile(...a),
+  currentRepoName: async () => "o/r",
   updateIndexEntry: vi.fn(),
 }));
 vi.mock("../fetch-source", () => ({ safeFetch: vi.fn() }));

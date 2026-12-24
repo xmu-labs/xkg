@@ -227,9 +227,19 @@ const sameName = (repo: string, name: string) => repo.split("/").pop()!.toLowerC
  * offer itself; with a name two owners share, or no name at all (a chat app),
  * one line naming where captures wait. Known repos are every repo in
  * HANDOFFS.md, whatever its status, plus the repos with a code map: a repo
- * with nothing waiting is still a different place to be working in.
+ * with nothing waiting is still a different place to be working in. Never
+ * throws: a failed lookup must not replace the briefing with a raw error.
  */
 export async function handoffMention(user: OfferUser, context: string | null): Promise<string | null> {
+  try {
+    return await mention(user, context);
+  } catch (err) {
+    console.error("[handoff] mention failed:", err instanceof Error ? err.name : "unknown");
+    return null;
+  }
+}
+
+async function mention(user: OfferUser, context: string | null): Promise<string | null> {
   const rows = await handoffRows(user);
   if (!rows.length) return null;
   const name = context ? projectName(context) : null;

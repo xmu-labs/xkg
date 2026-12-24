@@ -39,6 +39,11 @@ beforeAll(() => {
 const { POST } = await import("@/app/api/mcp/route");
 const { captureKey } = await import("@/lib/apply-events");
 const { forgetRecordedSteps } = await import("@/lib/setup-steps");
+const { renderHandoffs } = await import("@/lib/handoffs");
+
+const HANDOFF = renderHandoffs([
+  { capture: "inbox/2026-10-21-a.md", repo: "acme/app", kind: "code", files: [], fit: "strong", status: "pending", since: "2026-10-28", source: "auto" },
+]);
 
 const A = "inbox/2026-10-21-a.md";
 const B = "applied/2026-10-22-b.md";
@@ -48,12 +53,6 @@ const INDEX = `${HEADER}${rowFor(A)}\n${rowFor(B)}\n`;
 const capture = (name: string) =>
   `# Capture ${name}\n\n## Core idea\nIdea ${name}.\n\n## Key takeaways\n- Takeaway ${name}\n\n## Quotes\n_none_\n`;
 const RULES = "## t\n- Keep it small\n";
-const HANDOFF = [
-  "| Capture | Repo | Kind | Files | Fit | Status | Since | Source |",
-  "|---|---|---|---|---|---|---|---|",
-  `| ${A} | acme/app | code |  | strong | pending | 2026-10-21 | auto |`,
-].join("\n");
-
 /** One GitHub file: its text, an HTTP error, a dropped connection, or a file too big to be returned. */
 type File = string | { status: number; html?: boolean } | "drop" | "too-big";
 

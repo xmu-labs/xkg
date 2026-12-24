@@ -17,7 +17,6 @@ export interface BriefingCandidate {
 }
 
 const MIN_SCORE = 0.3;
-const MAX_CANDIDATES = 5;
 const MAX_KEY_POINTS = 3;
 const CORE_IDEA_CHARS = 400;
 const KEY_POINT_CHARS = 200;
@@ -32,22 +31,49 @@ function section(content: string, heading: string): string {
   return match?.[1]?.trim() ?? "";
 }
 
-/** Keeps ranker results that name a capture in the index, scored 0.3 or more, best first. */
-export function selectRanked(ranked: unknown, indexContent: string): RelevanceResult[] {
-  if (!Array.isArray(ranked)) return [];
-  return ranked
-    .filter(
-      (r): r is RelevanceResult =>
-        typeof r?.filename === "string" &&
-        typeof r?.score === "number" &&
-        r.score >= MIN_SCORE &&
-        /^(inbox|applied|archived)\//.test(r.filename) &&
-        indexContent.includes(r.filename),
-    )
-    .map((r) => ({ filename: r.filename, score: r.score, reason: typeof r.reason === "string" ? r.reason : "" }))
+const CAPTURE_PATH = /^(inbox|applied|archived)\/[^/]+\.md$/;
+
+/** Whether INDEX.md names any capture. A header with no rows is an empty library. */
+export function listsCaptures(indexContent: string): boolean {
+  return /(inbox|applied|archived)\/[^/\n|]+\.md/.test(indexContent);
+}
+
+/**
+ * The ranker's picks that can be shown: a capture listed in the index, scored
+ * from 0.3 (or `minScore`, if higher) to 1, best first, each once. `lost`
+ * counts picks that can't be used (an unknown file, or a score that isn't a
+ * number from 0 to 1), so the caller can say the list is incomplete. A pick
+ * that only scored too low is not lost.
+ */
+export function selectRanked(
+  ranked: unknown[],
+  indexContent: string,
+  opts: { limit: number; minScore?: number },
+): { picks: RelevanceResult[]; lost: number } {
+  const cutoff = Math.max(MIN_SCORE, opts.minScore ?? 0);
+  const usable: RelevanceResult[] = [];
+  const unusable: unknown[] = [];
+  for (const entry of ranked) {
+    const { filename, score, reason } = (entry ?? {}) as Partial<Record<keyof RelevanceResult, unknown>>;
+    const scored = typeof score === "number" && score >= 0 && score <= 1;
+    if (scored && score < cutoff) continue;
+    if (scored && typeof filename === "string" && CAPTURE_PATH.test(filename) && indexContent.includes(filename)) {
+      usable.push({ filename, score, reason: typeof reason === "string" ? reason : "" });
+    } else {
+      unusable.push(typeof filename === "string" ? filename : entry);
+    }
+  }
+  const picks = usable
     .sort((a, b) => b.score - a.score)
-    .filter((r, i, all) => all.findIndex((o) => o.filename === r.filename) === i)
-    .slice(0, MAX_CANDIDATES);
+    .filter((r, i, all) => all.findIndex((o) => o.filename === r.filename) === i);
+  const lost = new Set(unusable.filter((u) => !picks.some((p) => p.filename === u)));
+  return { picks: picks.slice(0, opts.limit), lost: lost.size };
+}
+
+/** Says a result is partial; empty when nothing was lost. */
+export function lostNote(lost: number): string {
+  if (!lost) return "";
+  return `\n\nNote: ${lost} more ${lost === 1 ? "match" : "matches"} couldn't be opened, so this list is incomplete.`;
 }
 
 /** Reads the parts of a capture the agent needs to judge it. The capture's own "Applied to" guess is left out. */
@@ -70,9 +96,9 @@ function rulesSection(rules: string): string {
   return `\n\n## Rules\n${text}`;
 }
 
-export function formatBriefing(candidates: BriefingCandidate[], rules: string): string {
+export function formatBriefing(candidates: BriefingCandidate[], rules: string, lost = 0): string {
   if (candidates.length === 0) {
-    return `xkg briefing: no capture looks related to this repo's recent work. To check every capture, call \`search\` with no query and page through the results.${rulesSection(rules)}`;
+    return `xkg briefing: no capture looks related to this repo's recent work. To check every capture, call \`search\` with no query and page through the results.${lostNote(lost)}${rulesSection(rules)}`;
   }
 
   const n = candidates.length;
@@ -95,7 +121,7 @@ To check every capture instead of these candidates, call \`search\` with no quer
     return lines.join("\n");
   });
 
-  return `${header}\n\n## Candidates\n\n${items.join("\n\n")}${rulesSection(rules)}`;
+  return `${header}\n\n## Candidates\n\n${items.join("\n\n")}${lostNote(lost)}${rulesSection(rules)}`;
 }
 
 const INBOX_SHOWN = 5;

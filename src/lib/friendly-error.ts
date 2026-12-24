@@ -73,3 +73,46 @@ export function githubSaveMessage(err: unknown, repo: string): string {
   if (status === null) return "Couldn't reach GitHub to save the capture. Try again in a minute.";
   return `GitHub didn't save the capture (HTTP ${status}). Try again in a minute.`;
 }
+
+/**
+ * A check of the captures that couldn't finish. The message is one xkg worded,
+ * so it is safe to show: it never holds the task, the model's answer or capture text.
+ */
+export class CheckFailedError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = "CheckFailedError";
+  }
+}
+
+export const UNREADABLE_ANSWER = `The AI model's answer couldn't be read. Try again, or pick another model in ${SETTINGS}.`;
+
+/** Every capture the model picked was unusable or couldn't be opened. */
+export function noneOpenedMessage(lost: number): string {
+  const picked = lost === 1 ? "1 match, but xkg couldn't open it" : `${lost} matches, but xkg couldn't open any of them`;
+  return `The AI model picked ${picked}. Try again in a minute. If it keeps happening, pick another model in ${SETTINGS}.`;
+}
+
+/** A failed read of the knowledge repo as a sentence. `status` 200 means the file came back without its content. */
+export function githubReadMessage(status: number | undefined, repo: string): string {
+  if (status === 401 || status === 404) {
+    return `xkg can't read your repo ${repo}. Check that it still exists, then sign out of xkg and sign in again.`;
+  }
+  if (status === 403 || status === 429) {
+    return `GitHub refused to show your repo ${repo} (HTTP ${status}). Wait a minute and try again. If it keeps failing, sign out of xkg and sign in again.`;
+  }
+  if (status === 200) {
+    return "Your capture index is over 1 MB, more than xkg can read from GitHub. Please report it at https://github.com/xmu-labs/xkg/issues.";
+  }
+  if (status === undefined) return "Couldn't reach GitHub to read your captures. Try again in a minute.";
+  return `GitHub couldn't return your captures (HTTP ${status}). Try again in a minute.`;
+}
+
+/** Why a check failed, led by what it must not be read as. */
+export function checkFailedMessage(err: unknown, provider: string): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const cause = err instanceof CheckFailedError ? message
+    : isProviderError(err, message) ? llmErrorMessage(err, provider)
+    : "Something went wrong on the way. Try again in a minute.";
+  return `xkg couldn't finish checking your captures, so don't read this as "nothing fits". ${cause}`;
+}

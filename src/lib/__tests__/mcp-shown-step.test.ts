@@ -13,6 +13,8 @@ vi.mock("../github", () => ({
   githubGet: async (_t: string, _r: string, path: string) =>
     path === "inbox" ? { ok: true, data: [...files.keys()].filter((k) => k.startsWith("inbox/")).map((k) => ({ name: k.slice(6) })) } : { ok: false }, githubPut: vi.fn(), githubDelete: vi.fn(),
   readFile: async (_t: string, _r: string, path: string) => (files.has(path) ? { content: files.get(path)!, sha: "s" } : null),
+  readFileStrict: async (_t: string, _r: string, path: string) => (files.has(path) ? { content: files.get(path)!, sha: "s" } : null),
+  currentRepoName: async () => "o/r",
   updateIndexEntry: vi.fn(), appendToIndex: vi.fn(),
 }));
 const steps: Array<[number, string]> = [];
@@ -24,7 +26,7 @@ let llmFails = false;
 const answer = <T,>(value: T) => async () => { if (llmFails) throw new Error("401 invalid key"); return value; };
 vi.mock("../llm", async (orig) => ({
   ...(await orig<typeof import("../llm")>()),
-  rankByRelevance: async () => [{ filename: "inbox/2026-11-02-alert-owners.md" }],
+  rankByRelevance: async () => [{ filename: "inbox/2026-11-02-alert-owners.md", score: 0.9 }],
   generateApplicationSuggestions: answer("Use it in alerts.ts"),
   generatePlan: answer("# Plan"),
 }));

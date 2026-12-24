@@ -47,6 +47,7 @@ export function encodeRepoPath(filePath: string): string {
 export interface GitHubFileResponse {
   sha: string;
   content: string;
+  size?: number;
 }
 
 interface GitHubApiResult<T> {
@@ -56,6 +57,12 @@ interface GitHubApiResult<T> {
 }
 
 // ── Low-level helpers ──
+
+/**
+ * A read that gets no answer fails instead of hanging the request. GitHub ends
+ * any request it can't finish within 10 seconds, so waiting longer gains nothing.
+ */
+const GITHUB_READ_TIMEOUT_MS = 10_000;
 
 function authHeaders(token: string): Record<string, string> {
   return { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` };
@@ -68,10 +75,17 @@ export async function githubGet<T = unknown>(
 ): Promise<GitHubApiResult<T>> {
   const res = await fetch(
     `${GITHUB_API}/repos/${repo}/contents/${encodeRepoPath(filePath)}?ref=main`,
-    { headers: authHeaders(token) },
+    { headers: authHeaders(token), signal: AbortSignal.timeout(GITHUB_READ_TIMEOUT_MS) },
   );
   if (res.status === 404) return { ok: false, data: null, status: 404 };
-  const data = (await res.json()) as T;
+  let data: T;
+  try {
+    data = (await res.json()) as T;
+  } catch (err) {
+    // An error page that isn't JSON: keep the status, which says what happened.
+    if (res.ok) throw err;
+    throw new GitHubReadError(filePath, res.status);
+  }
   return { ok: res.ok, data, status: res.status };
 }
 
@@ -220,6 +234,8 @@ export async function readFileStrict(
   const res = await githubGet<GitHubFileResponse>(token, repo, filePath);
   if (res.status === 404) return null;
   if (!res.ok || !res.data) throw new GitHubReadError(filePath, res.status);
+  // Over 1 MB, GitHub answers with the file's size and no content.
+  if (!res.data.content && (res.data.size ?? 0) > 0) throw new GitHubReadError(filePath, res.status);
   const decoded = Buffer.from(res.data.content.replace(/\n/g, ""), "base64").toString("utf-8");
   return { content: decoded, sha: res.data.sha };
 }
