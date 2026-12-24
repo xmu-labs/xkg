@@ -180,6 +180,19 @@ export async function revokeGithubGrant(
 /** Settings waits at most this long for GitHub to name the knowledge repo. */
 export const GITHUB_REPO_LOOKUP_TIMEOUT_MS = 3000;
 
+/** GitHub's answer for the repo itself, waiting at most as long as Settings does. */
+function fetchRepo(token: string, repo: string): Promise<Response> {
+  return fetch(`${GITHUB_API}/repos/${repo}`, {
+    headers: authHeaders(token),
+    signal: AbortSignal.timeout(GITHUB_REPO_LOOKUP_TIMEOUT_MS),
+  });
+}
+
+/** The HTTP status GitHub gives the repo, or undefined when it can't be reached. */
+export async function repoStatus(token: string, repo: string): Promise<number | undefined> {
+  return fetchRepo(token, repo).then((res) => res.status, () => undefined);
+}
+
 /**
  * The repo's current `owner/name` as GitHub reports it. After a rename GitHub
  * redirects the old name, and `full_name` in the answer is the new one. Returns
@@ -187,10 +200,7 @@ export const GITHUB_REPO_LOOKUP_TIMEOUT_MS = 3000;
  */
 export async function currentRepoName(token: string, repo: string): Promise<string | null> {
   try {
-    const res = await fetch(`${GITHUB_API}/repos/${repo}`, {
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(GITHUB_REPO_LOOKUP_TIMEOUT_MS),
-    });
+    const res = await fetchRepo(token, repo);
     if (!res.ok) return null;
     const data = (await res.json()) as { full_name?: unknown };
     return typeof data.full_name === "string" && data.full_name.includes("/") ? data.full_name : null;

@@ -263,12 +263,12 @@ describe.each(PATHS)("$name", ({ run }) => {
 
   // SCN-12
   it.each([
-    ["the repo answers 404", 404 as const],
-    ["the repo check drops", "drop" as const],
-  ])("lost repo access is not an empty library: %s", async (_label, status) => {
+    ["the repo answers 404", 404 as const, "can't read your repo o/r"],
+    ["the repo check drops", "drop" as const, "Couldn't reach GitHub"],
+  ])("lost repo access is not an empty library: %s", async (_label, status, message) => {
     delete files["INDEX.md"];
     repoStatus = status;
-    const out = await expectFailed(run, "can't read your repo o/r");
+    const out = await expectFailed(run, message);
     expect(out.text).not.toContain("No captures yet");
   });
 
@@ -294,7 +294,7 @@ describe.each(PATHS)("$name", ({ run }) => {
       expect(out.text).not.toContain("private-");
     }
     expect(log.mock.calls.flat().join(" ")).not.toContain("private-");
-    expect(log).toHaveBeenCalledWith("[recall] check failed: CheckFailedError");
+    expect(log).toHaveBeenCalledWith("[recall] check failed: CheckFailedError (answer)");
   });
 });
 
@@ -366,12 +366,40 @@ describe("what goes with a failed check", () => {
     expect(out.text).toContain("GitHub couldn't return your captures (HTTP 502)");
   });
 
+  it.each([
+    ["no pick opens", () => { delete files[A]; delete files[B]; }, "[recall] check failed: CheckFailedError (none-opened)"],
+    ["GitHub refuses the index", () => { files["INDEX.md"] = { status: 500 }; }, "[recall] check failed: CheckFailedError (github, HTTP 500)"],
+  ])("the log tells the kinds of failure apart: %s", async (_label, breakIt, line) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    breakIt();
+    await call("recall", { context: "add retries" });
+    expect(log).toHaveBeenCalledWith(line);
+  });
+
+  it("the log counts picks that couldn't be opened, without naming them", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    delete files[B];
+    await call("recall", { context: "add retries" });
+    expect(log).toHaveBeenCalledWith("[recall] 1 pick(s) not opened");
+  });
+
+  // A repo check that gets no clear answer is an outage, not lost access
+  it("with no index, a repo check that answers 502 is not worded as lost access", async () => {
+    delete files["INDEX.md"];
+    repoStatus = 502;
+    const out = await call("recall", { context: "add retries" });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain("GitHub couldn't return your captures (HTTP 502)");
+    expect(out.text).not.toContain("sign in again");
+  });
+
   it("a waiting-handoff lookup that drops does not replace the briefing with a raw error", async () => {
     files["HANDOFFS.md"] = HANDOFF;
     files[A] = "drop";
     const out = await call("briefing", {});
     expect(out.isError).toBe(false);
     expect(out.text).toContain("xkg inbox: 1 capture waiting");
+    expect(out.text).toContain("Couldn't check for waiting handoffs this time.");
   });
 
   // SCN-15

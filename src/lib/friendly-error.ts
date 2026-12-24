@@ -79,7 +79,8 @@ export function githubSaveMessage(err: unknown, repo: string): string {
  * so it is safe to show: it never holds the task, the model's answer or capture text.
  */
 export class CheckFailedError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** `kind` and `status` are for the log, which never holds the message. */
+  constructor(message: string, readonly status?: number, readonly kind?: "answer" | "none-opened" | "github") {
     super(message);
     this.name = "CheckFailedError";
   }

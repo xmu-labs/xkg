@@ -14,7 +14,7 @@ vi.mock("../github", () => ({
     path === "inbox" ? { ok: true, data: [...files.keys()].filter((k) => k.startsWith("inbox/")).map((k) => ({ name: k.slice(6) })) } : { ok: false }, githubPut: vi.fn(), githubDelete: vi.fn(),
   readFile: async (_t: string, _r: string, path: string) => (files.has(path) ? { content: files.get(path)!, sha: "s" } : null),
   readFileStrict: async (_t: string, _r: string, path: string) => (files.has(path) ? { content: files.get(path)!, sha: "s" } : null),
-  currentRepoName: async () => "o/r",
+  repoStatus: async () => 200,
   updateIndexEntry: vi.fn(), appendToIndex: vi.fn(),
 }));
 const steps: Array<[number, string]> = [];

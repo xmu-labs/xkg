@@ -40,7 +40,7 @@ vi.mock("../github", () => ({
   readFile: (...a: unknown[]) => readFile(...a),
   readFileStrict: (...a: unknown[]) => readFileStrict(...a),
   GitHubReadError: class extends Error {},
-  currentRepoName: async () => "o/r",
+  repoStatus: async () => 200,
   updateIndexEntry: vi.fn(),
 }));
 vi.mock("../fetch-source", () => ({ safeFetch: vi.fn() }));

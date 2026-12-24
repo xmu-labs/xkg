@@ -890,7 +890,7 @@ ${indexContent}`;
   } catch {
     parsed = null;
   }
-  if (!Array.isArray(parsed)) throw new CheckFailedError(UNREADABLE_ANSWER);
+  if (!Array.isArray(parsed)) throw new CheckFailedError(UNREADABLE_ANSWER, undefined, "answer");
   return parsed;
 }
 
@@ -974,7 +974,7 @@ ${captureContents.map((c, i) => `--- Capture ${i + 1} ---\n${c}`).join("\n\n")}`
     user: userMessage,
     maxTokens: 1200,
   });
-  if (!text.trim()) throw new CheckFailedError(UNREADABLE_ANSWER);
+  if (!text.trim()) throw new CheckFailedError(UNREADABLE_ANSWER, undefined, "answer");
   return text;
 }
 

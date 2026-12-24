@@ -17,7 +17,7 @@
 import { after } from "next/server";
 import type { User } from "@/lib/db";
 import { env } from "@/lib/env";
-import { githubGet, githubPut, githubDelete, readFile, readFileStrict, updateIndexEntry, appendToIndex, currentRepoName } from "@/lib/github";
+import { githubGet, githubPut, githubDelete, readFile, readFileStrict, updateIndexEntry, appendToIndex, repoStatus } from "@/lib/github";
 import { recordApplyEvent } from "@/lib/apply-events";
 import { recordSurfaceEvents, recordWhereEvent } from "@/lib/surface-events";
 import { consumeQuota, refundQuota } from "@/lib/rate-limit";
@@ -483,15 +483,16 @@ async function checked<T>(user: User, step: () => Promise<T>): Promise<T> {
   try {
     return await step();
   } catch (err) {
-    const { name, status } = (err ?? {}) as { name?: string; status?: number };
-    console.error(`[recall] check failed: ${name ?? "unknown"}${status ? ` (HTTP ${status})` : ""}`);
+    const { name, status, kind } = (err ?? {}) as { name?: string; status?: number; kind?: string };
+    const detail = [kind, status && `HTTP ${status}`].filter(Boolean).join(", ");
+    console.error(`[recall] check failed: ${name ?? "unknown"}${detail ? ` (${detail})` : ""}`);
     throw new CheckFailedError(checkFailedMessage(err, llmSettings(user).provider), status);
   }
 }
 
 /**
  * INDEX.md, or null when there is none yet. A missing index counts only when
- * the repo itself answers: GitHub also says 404 when access to it is gone.
+ * the repo itself answers 200: GitHub also says 404 when access to it is gone.
  */
 async function readIndex(user: User): Promise<string | null> {
   const repo = user.github_repo!;
@@ -500,10 +501,11 @@ async function readIndex(user: User): Promise<string | null> {
     file = await readFileStrict(user.github_token, repo, "INDEX.md");
   } catch (err) {
     const { status } = (err ?? {}) as { status?: number };
-    throw new CheckFailedError(githubReadMessage(status, repo), status);
+    throw new CheckFailedError(githubReadMessage(status, repo), status, "github");
   }
   if (file) return file.content;
-  if (!(await currentRepoName(user.github_token, repo))) throw new CheckFailedError(githubReadMessage(404, repo), 404);
+  const status = await repoStatus(user.github_token, repo);
+  if (status !== 200) throw new CheckFailedError(githubReadMessage(status, repo), status, "github");
   return null;
 }
 
@@ -539,16 +541,15 @@ async function findCaptures(
     if (index === null || !listsCaptures(index)) return null;
 
     // Excluded by path or by bare name; index rows link a capture as ](inbox/name.md)
-    const exclude = opts.exclude ?? [];
-    const excluded = (path: string) => exclude.some((e) => (e.includes("/") ? path === e : path.endsWith(`/${e}`)));
-    const links = exclude.map((e) => (e.includes("/") ? `](${e})` : `/${e})`));
-    const unseen = links.length ? index.split("\n").filter((l) => !links.some((k) => l.includes(k))).join("\n") : index;
+    const links = (opts.exclude ?? []).map((e) => (e.includes("/") ? `](${e})` : `/${e})`));
+    const excluded = (text: string) => links.some((k) => text.includes(k));
+    const unseen = links.length ? index.split("\n").filter((l) => !excluded(l)).join("\n") : index;
     if (!listsCaptures(unseen)) return { found: [], lost: 0 };
 
     const ranked = await rankByRelevance(user.llm_api_key!, context, unseen, opts.limit, llmSettings(user));
     const fresh = ranked.filter((r) => {
       const name = (r as { filename?: unknown } | null)?.filename;
-      return typeof name !== "string" || !excluded(name);
+      return typeof name !== "string" || !excluded(`](${name})`);
     });
     // Checked against the full index, so a pick the caller already saw is dropped, not lost
     const { picks, lost } = selectRanked(fresh, index, opts);
@@ -562,22 +563,30 @@ async function findCaptures(
     );
     const found = read.filter((c): c is FoundCapture => c !== null);
     const missing = lost + opened.length - found.length;
-    if (!found.length && missing) throw new CheckFailedError(noneOpenedMessage(missing));
+    if (missing) console.error(`[recall] ${missing} pick(s) not opened`);
+    if (!found.length && missing) throw new CheckFailedError(noneOpenedMessage(missing), undefined, "none-opened");
     return { found, lost: missing };
   });
 }
 
 const EMPTY_LIBRARY = "No captures yet. Use the capture tool to build your knowledge base.";
 
+/** The two parts of a capture that a match shows. */
+function ideaAndTakeaways(content: string): { coreIdea: string; takeaways: string } {
+  return {
+    coreIdea: content.match(/## Core idea\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "",
+    takeaways: content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "",
+  };
+}
+
 /** A capture's score, why, idea and takeaways, as the mid-task briefing lists it. */
 function matchSummary(r: FoundCapture): string {
-  const coreIdea = r.content.match(/## Core idea\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "";
-  const takeaways = r.content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "";
+  const { coreIdea, takeaways } = ideaAndTakeaways(r.content);
   return `### ${r.filename} (relevance: ${Math.round(r.score * 100)}%)\n**Why relevant:** ${r.reason}\n**Core idea:** ${coreIdea}\n**Takeaways:**\n${takeaways}`;
 }
 
-/** The captures a mid-task check found, listed, and counted as shown. */
-async function recallList(user: User, result: { found: FoundCapture[]; lost: number }): Promise<string> {
+/** Counts what a mid-task check found as shown, and lists it. */
+async function showMatches(user: User, result: { found: FoundCapture[]; lost: number }): Promise<string> {
   await recordSurfaceEvents(user.id, result.found.map((r) => r.filename), "recall");
   return result.found.map(matchSummary).join("\n\n---\n\n") + lostNote(result.lost);
 }
@@ -589,7 +598,7 @@ export async function handleRecall(user: User, args: { context: string; max_resu
   const result = await findCaptures(user, args.context, { limit: Math.min(args.max_results ?? 5, 10) });
   if (!result) return EMPTY_LIBRARY;
   if (!result.found.length) return `No relevant captures found for: "${args.context}"`;
-  return `Found ${result.found.length} relevant capture(s) for: "${args.context}"\n\n${await recallList(user, result)}`;
+  return `Found ${result.found.length} relevant capture(s) for: "${args.context}"\n\n${await showMatches(user, result)}`;
 }
 
 export async function handleSynthesize(user: User, args: { tag: string }): Promise<string> {
@@ -712,7 +721,7 @@ async function taskBriefing(
     const text = (await readRules(user)).trim();
     if (text) rules = `\n\n## Rules\n${text}`;
   }
-  return `${result.found.length} capture(s) may fit: "${task}". Check each one against the code before you suggest it.\n\n${await recallList(user, result)}${rules}\n\n---\n${APPLY_HINT}`;
+  return `${result.found.length} capture(s) may fit: "${task}". Check each one against the code before you suggest it.\n\n${await showMatches(user, result)}${rules}\n\n---\n${APPLY_HINT}`;
 }
 
 export async function handleApplyToContext(user: User, args: { task: string; stack?: string; files?: string[]; code_snippet?: string }): Promise<string> {
@@ -851,10 +860,8 @@ export async function handleVaultScan(
   const topMatch = result?.found[0];
   if (!result || !topMatch) return "";
 
-  const coreMatch = topMatch.content.match(/## Core idea\n([\s\S]*?)(?=\n##)/);
-  const takeawaysMatch = topMatch.content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/);
-  const coreIdea = coreMatch?.[1]?.trim() ?? "";
-  const firstTakeaway = takeawaysMatch?.[1]?.split("\n").find((l) => l.startsWith("- ")) ?? "";
+  const { coreIdea, takeaways } = ideaAndTakeaways(topMatch.content);
+  const firstTakeaway = takeaways.split("\n").find((l) => l.startsWith("- ")) ?? "";
   const basename = topMatch.filename.split("/").pop() ?? topMatch.filename;
   await recordSurfaceEvents(user.id, [topMatch.filename], "vault");
 
