@@ -1,0 +1,624 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`apply_to_context with a valid answer > valid answers read exactly as before: a fenced list 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 7 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+    "TASK CONTEXT:
+Task: add retries
+
+RELEVANT CAPTURES:
+--- Capture 1 ---
+File: inbox/2026-10-21-a.md
+# Capture a
+
+## Core idea
+Idea a.
+
+## Key takeaways
+- Takeaway a
+
+## Quotes
+_none_
+",
+  ],
+  "text": "Use it here.
+
+---
+Captures considered: \`inbox/2026-10-21-a.md\`
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`apply_to_context with a valid answer > valid answers read exactly as before: no picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 7 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "No relevant captures found for this task context.",
+}
+`;
+
+exports[`apply_to_context with a valid answer > valid answers read exactly as before: one pick 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 7 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+    "TASK CONTEXT:
+Task: add retries
+
+RELEVANT CAPTURES:
+--- Capture 1 ---
+File: applied/2026-10-22-b.md
+# Capture b
+
+## Core idea
+Idea b.
+
+## Key takeaways
+- Takeaway b
+
+## Quotes
+_none_
+",
+  ],
+  "text": "Use it here.
+
+---
+Captures considered: \`applied/2026-10-22-b.md\`
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`apply_to_context with a valid answer > valid answers read exactly as before: two picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 7 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+    "TASK CONTEXT:
+Task: add retries
+
+RELEVANT CAPTURES:
+--- Capture 1 ---
+File: inbox/2026-10-21-a.md
+# Capture a
+
+## Core idea
+Idea a.
+
+## Key takeaways
+- Takeaway a
+
+## Quotes
+_none_
+
+
+--- Capture 2 ---
+File: applied/2026-10-22-b.md
+# Capture b
+
+## Core idea
+Idea b.
+
+## Key takeaways
+- Takeaway b
+
+## Quotes
+_none_
+",
+  ],
+  "text": "Use it here.
+
+---
+Captures considered: \`inbox/2026-10-21-a.md\`, \`applied/2026-10-22-b.md\`
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`project briefing with a valid answer > valid answers read exactly as before: a fenced list 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Project: app
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg briefing: 1 capture may fit this work. xkg has not seen your code, so check each one against the codebase before you suggest it.
+
+What to do:
+1. For each candidate, read the code it could touch and decide whether it applies here.
+2. Keep only real matches. For each, name a file you opened and the change.
+3. Show the user at most 3, best first, and ask before changing anything.
+4. When you commit a change that used one, include \`xkg-capture: <filename>\` in the commit message, then call \`apply_capture\` with the filename and the commit sha.
+To check every capture instead of these candidates, call \`search\` with no query and page through the results.
+
+## Candidates
+
+### 1. Capture a (inbox/2026-10-21-a.md, fit 90%)
+Why it may fit: why
+Main idea: Idea a.
+Key points:
+- Takeaway a
+
+## Rules
+## t
+- Keep it small",
+}
+`;
+
+exports[`project briefing with a valid answer > valid answers read exactly as before: no picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Project: app
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg briefing: no capture looks related to this repo's recent work. To check every capture, call \`search\` with no query and page through the results.
+
+## Rules
+## t
+- Keep it small",
+}
+`;
+
+exports[`project briefing with a valid answer > valid answers read exactly as before: one pick 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Project: app
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg briefing: 1 capture may fit this work. xkg has not seen your code, so check each one against the codebase before you suggest it.
+
+What to do:
+1. For each candidate, read the code it could touch and decide whether it applies here.
+2. Keep only real matches. For each, name a file you opened and the change.
+3. Show the user at most 3, best first, and ask before changing anything.
+4. When you commit a change that used one, include \`xkg-capture: <filename>\` in the commit message, then call \`apply_capture\` with the filename and the commit sha.
+To check every capture instead of these candidates, call \`search\` with no query and page through the results.
+
+## Candidates
+
+### 1. Capture b (applied/2026-10-22-b.md, fit 70%)
+Why it may fit: why
+Main idea: Idea b.
+Key points:
+- Takeaway b
+
+## Rules
+## t
+- Keep it small",
+}
+`;
+
+exports[`project briefing with a valid answer > valid answers read exactly as before: two picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Project: app
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg briefing: 2 captures may fit this work. xkg has not seen your code, so check each one against the codebase before you suggest it.
+
+What to do:
+1. For each candidate, read the code it could touch and decide whether it applies here.
+2. Keep only real matches. For each, name a file you opened and the change.
+3. Show the user at most 3, best first, and ask before changing anything.
+4. When you commit a change that used one, include \`xkg-capture: <filename>\` in the commit message, then call \`apply_capture\` with the filename and the commit sha.
+To check every capture instead of these candidates, call \`search\` with no query and page through the results.
+
+## Candidates
+
+### 1. Capture a (inbox/2026-10-21-a.md, fit 90%)
+Why it may fit: why
+Main idea: Idea a.
+Key points:
+- Takeaway a
+
+### 2. Capture b (applied/2026-10-22-b.md, fit 80%)
+Why it may fit: why
+Main idea: Idea b.
+Key points:
+- Takeaway b
+
+## Rules
+## t
+- Keep it small",
+}
+`;
+
+exports[`recall with a valid answer > valid answers read exactly as before: a fenced list 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "Found 1 relevant capture(s) for: "add retries"
+
+### inbox/2026-10-21-a.md (relevance: 90%)
+**Why relevant:** why
+**Core idea:** Idea a.
+**Takeaways:**
+- Takeaway a",
+}
+`;
+
+exports[`recall with a valid answer > valid answers read exactly as before: no picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "No relevant captures found for: "add retries"",
+}
+`;
+
+exports[`recall with a valid answer > valid answers read exactly as before: one pick 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "Found 1 relevant capture(s) for: "add retries"
+
+### applied/2026-10-22-b.md (relevance: 70%)
+**Why relevant:** why
+**Core idea:** Idea b.
+**Takeaways:**
+- Takeaway b",
+}
+`;
+
+exports[`recall with a valid answer > valid answers read exactly as before: two picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "Found 2 relevant capture(s) for: "add retries"
+
+### inbox/2026-10-21-a.md (relevance: 90%)
+**Why relevant:** why
+**Core idea:** Idea a.
+**Takeaways:**
+- Takeaway a
+
+---
+
+### applied/2026-10-22-b.md (relevance: 80%)
+**Why relevant:** why
+**Core idea:** Idea b.
+**Takeaways:**
+- Takeaway b",
+}
+`;
+
+exports[`task briefing with a valid answer > valid answers read exactly as before: a fenced list 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "1 capture(s) may fit: "add retries". Check each one against the code before you suggest it.
+
+### inbox/2026-10-21-a.md (relevance: 90%)
+**Why relevant:** why
+**Core idea:** Idea a.
+**Takeaways:**
+- Takeaway a
+
+---
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`task briefing with a valid answer > valid answers read exactly as before: no picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "No captures fit: "add retries"",
+}
+`;
+
+exports[`task briefing with a valid answer > valid answers read exactly as before: one pick 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "1 capture(s) may fit: "add retries". Check each one against the code before you suggest it.
+
+### applied/2026-10-22-b.md (relevance: 70%)
+**Why relevant:** why
+**Core idea:** Idea b.
+**Takeaways:**
+- Takeaway b
+
+---
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`task briefing with a valid answer > valid answers read exactly as before: two picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+Task: add retries
+
+Return the top 5 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "2 capture(s) may fit: "add retries". Check each one against the code before you suggest it.
+
+### inbox/2026-10-21-a.md (relevance: 90%)
+**Why relevant:** why
+**Core idea:** Idea a.
+**Takeaways:**
+- Takeaway a
+
+---
+
+### applied/2026-10-22-b.md (relevance: 80%)
+**Why relevant:** why
+**Core idea:** Idea b.
+**Takeaways:**
+- Takeaway b
+
+---
+When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`vault_scan with a valid answer > valid answers read exactly as before: a fenced list 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 3 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg vault match (score: 90%):
+
+**2026-10-21-a**
+Idea a.
+- Takeaway a
+
+If you apply it, filename: \`2026-10-21-a.md\`. When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`vault_scan with a valid answer > valid answers read exactly as before: no picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 3 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "",
+}
+`;
+
+exports[`vault_scan with a valid answer > valid answers read exactly as before: one pick 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 3 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg vault match (score: 70%):
+
+**2026-10-22-b**
+Idea b.
+- Takeaway b
+
+If you apply it, filename: \`2026-10-22-b.md\`. When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;
+
+exports[`vault_scan with a valid answer > valid answers read exactly as before: two picks 1`] = `
+{
+  "isError": false,
+  "modelCalls": [
+    "TASK CONTEXT:
+add retries
+
+Return the top 3 most relevant captures.
+
+INDEX OF CAPTURES:
+| Date | Capture | Summary | Tags | Source |
+|---|---|---|---|---|
+| 2026-10-21 | [x](inbox/2026-10-21-a.md) | About a | t | text |
+| 2026-10-21 | [x](applied/2026-10-22-b.md) | About b | t | text |
+",
+  ],
+  "text": "xkg vault match (score: 90%):
+
+**2026-10-21-a**
+Idea a.
+- Takeaway a
+
+If you apply it, filename: \`2026-10-21-a.md\`. When you commit a change that applies a capture, add the trailer \`xkg-capture: <filename>\` to the commit message, then call \`apply_capture\` with the filename and the commit sha (\`git rev-parse HEAD\`). xkg counts each capture and commit once.",
+}
+`;

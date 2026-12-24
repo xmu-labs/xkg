@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { llmErrorMessage, llmErrorLink, githubSaveMessage } from "../friendly-error";
+import { llmErrorMessage, llmErrorLink, githubSaveMessage, CheckFailedError, UNREADABLE_ANSWER, checkFailedMessage, githubReadMessage, noneOpenedMessage } from "../friendly-error";
 import { LLM_PROVIDERS, PROVIDERS } from "../providers";
 
 /**
@@ -109,5 +109,46 @@ describe("githubSaveMessage", () => {
   // protects: a dropped connection is still a sentence; fails_when: a TypeError message shows; no_claim: none
   it("a dropped connection says try again", () => {
     expect(githubSaveMessage(new TypeError("fetch failed"), "o/r")).toBe("Couldn't reach GitHub to save the capture. Try again in a minute.");
+  });
+});
+
+describe("githubReadMessage", () => {
+  it.each([
+    [401, "xkg can't read your repo o/r. Check that it still exists, then sign out of xkg and sign in again."],
+    [404, "xkg can't read your repo o/r. Check that it still exists, then sign out of xkg and sign in again."],
+    [403, "GitHub refused to show your repo o/r (HTTP 403). Wait a minute and try again. If it keeps failing, sign out of xkg and sign in again."],
+    [429, "GitHub refused to show your repo o/r (HTTP 429). Wait a minute and try again. If it keeps failing, sign out of xkg and sign in again."],
+    [200, "Your capture index is over 1 MB, more than xkg can read from GitHub. Please report it at https://github.com/xmu-labs/xkg/issues."],
+    [500, "GitHub couldn't return your captures (HTTP 500). Try again in a minute."],
+    [undefined, "Couldn't reach GitHub to read your captures. Try again in a minute."],
+  ])("words a failed read with status %s", (status, sentence) => {
+    expect(githubReadMessage(status, "o/r")).toBe(sentence);
+  });
+});
+
+describe("checkFailedMessage", () => {
+  const start = `xkg couldn't finish checking your captures, so don't read this as "nothing fits". `;
+
+  it("keeps a cause xkg worded itself", () => {
+    expect(checkFailedMessage(new CheckFailedError(UNREADABLE_ANSWER), "openai")).toBe(
+      `${start}The AI model's answer couldn't be read. Try again, or pick another model in Settings → AI model.`,
+    );
+  });
+
+  it("names a provider error", () => {
+    expect(checkFailedMessage(new Error("[llm:openai] HTTP 401 — private-body"), "openai")).toBe(
+      `${start}OpenAI didn't accept your API key. Paste a new one in Settings → AI model.`,
+    );
+  });
+
+  it("never shows an unknown error's text", () => {
+    expect(checkFailedMessage(new Error("private-detail"), "openai")).toBe(`${start}Something went wrong on the way. Try again in a minute.`);
+  });
+
+  it("says how many picks couldn't be opened", () => {
+    expect(noneOpenedMessage(1)).toBe(
+      "The AI model picked 1 match, but xkg couldn't open it. Try again in a minute. If it keeps happening, pick another model in Settings → AI model.",
+    );
+    expect(noneOpenedMessage(2)).toContain("picked 2 matches, but xkg couldn't open any of them");
   });
 });

@@ -437,6 +437,33 @@ describe("vaultCheck", () => {
     );
   }
 
+  // protects: a failed check never interrupts an edit; fails_when: the failure text reaches the agent; no_claim: CLI 1.7 to 1.8.1
+  it("outputs nothing when the check failed", async () => {
+    fetchSpy.mockReturnValue(makeMcpResponse(
+      "Error: xkg couldn't finish checking your captures, so don't read this as \"nothing fits\". The AI model's answer couldn't be read.",
+    ));
+    const { vaultCheck } = await import("../hooks.js");
+    const hookData = JSON.stringify({ tool_name: "Edit", tool_input: { file_path: "src/a.ts" } });
+    const mockStdin = {
+      isTTY: false,
+      setEncoding: vi.fn(),
+      destroy: vi.fn(),
+      on: vi.fn((event: string, cb: (data?: string) => void) => {
+        if (event === "data") cb(hookData);
+        if (event === "end") cb();
+      }),
+    };
+    const origStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: mockStdin, writable: true, configurable: true });
+
+    const output = await captureStdout(() => vaultCheck("key"));
+
+    Object.defineProperty(process, "stdin", { value: origStdin, writable: true, configurable: true });
+
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(output).toBe("");
+  });
+
   // protects: the vault hook works through briefing once vault_scan is gone; fails_when: it calls another tool or drops the match; no_claim: none
   it("returns a vault match to the agent as PreToolUse additionalContext", async () => {
     fetchSpy.mockReturnValue(makeMcpResponse(
