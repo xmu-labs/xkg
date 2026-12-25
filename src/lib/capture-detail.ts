@@ -41,7 +41,10 @@ export type CaptureFileFields = {
   lowConfidence: boolean;
   /** "Use it when ...": the situation the capture helps with. */
   useItWhen: string | null;
-  /** What wrote the line; null when there is no line. */
+  /**
+   * What wrote the line; null when there is no line. That includes "none": the
+   * file records who answered it, but there is no line to describe.
+   */
   lineWriter: LineWriter | null;
   coreIdea: string | null;
   takeaways: string[];

@@ -114,7 +114,9 @@ function older(extra = ""): string {
 
 describe.each([["a web capture", webCapture], ["an agent capture", agentCapture]] as const)("%s", (_name, capture) => {
   it("records what wrote its line, with one model call", async () => {
-    expect(writerRows(await capture())).toEqual(FRESH);
+    const file = await capture();
+    expect(writerRows(file)).toEqual(FRESH);
+    expect(parseCaptureFile(file).lineWriter).toEqual({ model: `openai/${ANSWERED}`, prompt: "extract-24d43dc0" });
     expect(modelCalls).toBe(1);
   });
 
@@ -159,6 +161,7 @@ describe("Add lines", () => {
     await run();
     const out = files.get("inbox/a.md")!;
     expect(writerRows(out)).toEqual([`use_it_when: ${LINE}`, `line_model: openai/${ANSWERED}`, "line_prompt: backfill-42faf847"]);
+    expect(parseCaptureFile(out).lineWriter).toEqual({ model: `openai/${ANSWERED}`, prompt: "backfill-42faf847" });
     expect(out.replace(`use_it_when: ${LINE}\nline_model: openai/${ANSWERED}\nline_prompt: backfill-42faf847\n`, "")).toBe(older());
   });
 

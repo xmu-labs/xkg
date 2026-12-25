@@ -221,7 +221,7 @@ tags: incident-management, alerting, responsibility
 status: inbox
 use_it_when: Use it when shared work keeps getting dropped because nobody in particular is responsible for it.
 line_model: openai/example-model-2026-01-01
-line_prompt: extract-24d43dc0
+line_prompt: extract-1a2b3c4d
 source_sha256: 21275782a8bf…
 ---
 
