@@ -61,6 +61,8 @@ const gaps: number[] = [];
 vi.spyOn(pacing, "pause").mockImplementation(async (ms: number) => { gaps.push(ms); });
 const user = { id: 7, llm_api_key: "k", github_token: "t", github_repo: "o/r", llm_provider: "openai", llm_model: null, llm_effort: null } as unknown as User;
 
+const writer = { model: "openai/m", prompt: "backfill-1a2b3c4d" };
+
 function capture(title: string, extra = ""): string {
   return `---\ndate: 2026-10-01\nsource: ${title}\ntype: notes\nstatus: inbox\nlowConfidence: false\n${extra}source_sha256: abc\n---\n\n# ${title}\n\n## Core idea\nEvery alert needs one named owner.\n\n## Key takeaways\n- A channel is not an owner.\n\n## Links to memory\n_none yet_\n\n---\n\n<details>\n<summary>Raw capture</summary>\n\nSECRET RAW TEXT\n\n</details>\n`;
 }
@@ -81,23 +83,23 @@ beforeEach(() => {
 
 describe("addUseItWhen", () => {
   it("puts the line right after lowConfidence in the frontmatter", () => {
-    const out = addUseItWhen(capture("A"), "Use it when x happens.");
-    expect(out).toContain("lowConfidence: false\nuse_it_when: Use it when x happens.\nsource_sha256: abc\n---");
+    const out = addUseItWhen(capture("A"), "Use it when x happens.", writer);
+    expect(out).toContain("lowConfidence: false\nuse_it_when: Use it when x happens.\nline_model: openai/m\nline_prompt: backfill-1a2b3c4d\nsource_sha256: abc\n---");
   });
 
   it("puts it before the closing line when there is no lowConfidence", () => {
-    const out = addUseItWhen("---\ndate: 2026-01-01\n---\n\n# T\n", "Use it when x happens.");
-    expect(out).toBe("---\ndate: 2026-01-01\nuse_it_when: Use it when x happens.\n---\n\n# T\n");
+    const out = addUseItWhen("---\ndate: 2026-01-01\n---\n\n# T\n", "Use it when x happens.", writer);
+    expect(out).toBe("---\ndate: 2026-01-01\nuse_it_when: Use it when x happens.\nline_model: openai/m\nline_prompt: backfill-1a2b3c4d\n---\n\n# T\n");
   });
 
   it("leaves a file alone when it already has a line, or has no frontmatter", () => {
     const has = capture("A", "use_it_when: Use it when y.\n");
-    expect(addUseItWhen(has, "Use it when x happens.")).toBe(has);
-    expect(addUseItWhen("# No frontmatter\n", "Use it when x happens.")).toBe("# No frontmatter\n");
+    expect(addUseItWhen(has, "Use it when x happens.", writer)).toBe(has);
+    expect(addUseItWhen("# No frontmatter\n", "Use it when x happens.", writer)).toBe("# No frontmatter\n");
   });
 
   it("never touches a lowConfidence line below the frontmatter", () => {
-    const out = addUseItWhen(capture("A").replace("SECRET RAW TEXT", "lowConfidence: false"), "Use it when x happens.");
+    const out = addUseItWhen(capture("A").replace("SECRET RAW TEXT", "lowConfidence: false"), "Use it when x happens.", writer);
     expect(out.match(/use_it_when:/g)).toHaveLength(1);
     expect(out.indexOf("use_it_when:")).toBeLessThan(out.indexOf("\n---\n\n#"));
   });

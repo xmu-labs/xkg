@@ -14,6 +14,7 @@ import { isNoCredits } from "@/lib/friendly-error";
 import { GitHubReadError, githubGet, githubPut, readFileStrict } from "@/lib/github";
 import { callLlm, effortApplied, llmSettings, resolveLlm, checkUseItWhen } from "@/lib/llm";
 import { estimateCostUsd } from "@/lib/llm-prices";
+import { isWriterRow, lineRows, promptVersion, UNKNOWN, type LineWriter } from "@/lib/line-writer";
 
 /** Captures that can be recalled; archived ones were set aside by the user. */
 const FOLDERS = ["applied", "inbox"] as const;
@@ -65,6 +66,8 @@ Rules:
 
 Return only JSON: {"use_it_when": "Use it when ..."}`;
 
+export const BACKFILL_PROMPT_VERSION = promptVersion("backfill", BACKFILL_PROMPT);
+
 const FRONTMATTER = /^---\n([\s\S]*?\n)?---(?:\n|$)/;
 
 /** True when the file's frontmatter already holds a line (or "none"). */
@@ -74,18 +77,18 @@ export function hasUseItWhen(content: string): boolean {
 }
 
 /**
- * The file with `use_it_when: <line>` added to its frontmatter, right after
- * `lowConfidence:` (where new captures carry it) or else last. A file that
- * already has one, or has no frontmatter, comes back unchanged.
+ * The file with the line and what wrote it added to its frontmatter, right
+ * after `lowConfidence:` (where new captures carry them) or else last. Writer
+ * rows left behind by an earlier line are replaced. A file that already has a
+ * line, or has no frontmatter, comes back unchanged.
  */
-export function addUseItWhen(content: string, line: string): string {
+export function addUseItWhen(content: string, line: string, writer: LineWriter): string {
   const m = FRONTMATTER.exec(content);
   if (!m || hasUseItWhen(content)) return content;
-  const fm = m[1] ?? "";
-  const entry = `use_it_when: ${line}\n`;
-  const lines = fm.split(/(?<=\n)/);
+  const entry = lineRows(line, writer).map((row) => `${row}\n`).join("");
+  const lines = (m[1] ?? "").split(/(?<=\n)/).filter((l) => !isWriterRow(l));
   const at = lines.findIndex((l) => /^lowConfidence:/.test(l));
-  const next = at >= 0 ? [...lines.slice(0, at + 1), entry, ...lines.slice(at + 1)].join("") : fm + entry;
+  const next = at >= 0 ? [...lines.slice(0, at + 1), entry, ...lines.slice(at + 1)].join("") : lines.join("") + entry;
   return `---\n${next}---${content.slice(m[0].length - (m[0].endsWith("\n") ? 1 : 0))}`;
 }
 
@@ -167,16 +170,19 @@ export function readLineAnswer(raw: string): { line: string } | { problem: Answe
   return checked.broke === null ? { line: checked.line } : { problem: `model-${checked.broke}` };
 }
 
-/** The model's line for one capture: a valid line, "none", or the rule its answer broke. */
-async function askLine(user: User, text: string): Promise<{ line: string } | { problem: AnswerProblem }> {
+/** The model's line for one capture, with what wrote it: a valid line, "none", or the rule its answer broke. */
+async function askLine(user: User, text: string): Promise<{ line: string; writer: LineWriter } | { problem: AnswerProblem }> {
+  let model = UNKNOWN;
   const raw = await callLlm({
     llm: llmSettings(user),
     apiKey: user.llm_api_key ?? "",
     system: BACKFILL_PROMPT,
     user: `Capture:\n${text}`,
     maxTokens: MAX_TOKENS,
+    onModel: (m) => { model = m; },
   });
-  return readLineAnswer(raw);
+  const answer = readLineAnswer(raw);
+  return "problem" in answer ? answer : { ...answer, writer: { model, prompt: BACKFILL_PROMPT_VERSION } };
 }
 
 /**
@@ -271,16 +277,17 @@ export async function backfillPage(user: User, args: { after?: string; limit: nu
     const text = crlf ? file.content.replace(/\r\n/g, "\n") : file.content;
     if (hasUseItWhen(text)) { out.skipped++; return null; }
     let line: string;
+    let writer: LineWriter;
     try {
       const answer = await askLine(user, captureOwnText(text));
       if ("problem" in answer) { fail(answer.problem); return null; }
-      line = answer.line;
+      ({ line, writer } = answer);
     } catch (err) {
       if (refusedByProvider(err)) stop ??= err;
       fail("model-error");
       return null;
     }
-    const added = addUseItWhen(text, line);
+    const added = addUseItWhen(text, line, writer);
     if (added === text) { fail("no-frontmatter"); return null; }
     return { path, sha: file.sha, line, content: crlf ? added.replace(/\n/g, "\r\n") : added };
   }));

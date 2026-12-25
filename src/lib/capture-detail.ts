@@ -8,6 +8,7 @@
 import type { HandoffState } from "@/lib/handoff-status";
 import { captureName, type CaptureStatus } from "@/lib/captures";
 import { readCodeSpan } from "@/lib/where";
+import { readLineWriter, type LineWriter } from "@/lib/line-writer";
 
 export type CaptureWhere = {
   fit: string;
@@ -40,6 +41,11 @@ export type CaptureFileFields = {
   lowConfidence: boolean;
   /** "Use it when ...": the situation the capture helps with. */
   useItWhen: string | null;
+  /**
+   * What wrote the line; null when there is no line. That includes "none": the
+   * file records who answered it, but there is no line to describe.
+   */
+  lineWriter: LineWriter | null;
   coreIdea: string | null;
   takeaways: string[];
   quotes: string[];
@@ -209,6 +215,7 @@ export function parseCaptureFile(content: string): CaptureFileFields {
   const own = ownPart(body);
   const s = sections(own);
   const url = value(fields.get("url"));
+  const useItWhen = value(fields.get("use_it_when"));
   return {
     title: /^# (.+)$/m.exec(own)?.[1]?.trim() || value(fields.get("source")) || "Untitled capture",
     date: fields.get("date") ?? "",
@@ -217,7 +224,8 @@ export function parseCaptureFile(content: string): CaptureFileFields {
     tags: (fields.get("tags") ?? fields.get("modes") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     url: url && /^https?:\/\//i.test(url) ? url : null,
     lowConfidence: fields.get("lowConfidence") === "true",
-    useItWhen: value(fields.get("use_it_when")),
+    useItWhen,
+    lineWriter: useItWhen === null ? null : readLineWriter(fields),
     coreIdea: value(s.get("Core idea")),
     takeaways: bullets(s.get("Key takeaways")),
     quotes: quoteBlocks(s.get("Quotes")),

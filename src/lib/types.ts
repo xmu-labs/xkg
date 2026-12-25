@@ -4,6 +4,7 @@ export type CaptureStatus = "inbox" | "applied" | "archived";
 /** LLM provider the user has configured (BYOK — bring your own key). See lib/providers. */
 export type { LlmProvider } from "./providers";
 import type { LlmProvider } from "./providers";
+import type { LineWriter } from "./line-writer";
 
 /** How hard the model reasons before answering. Absent = the model's own default. */
 export type LlmEffort = "low" | "medium" | "high";
@@ -45,6 +46,8 @@ export interface ExtractedCapture {
   appliedTo: string | null;
   /** "Use it when ..." line naming the situation the capture helps with; absent when there is none. */
   useItWhen?: string;
+  /** What wrote the line; set with it. */
+  lineWriter?: LineWriter;
   lowConfidence: boolean;
   source_type?: SourceType;
   /** Claims whose evidence the app checked against `source` (see lib/evidence). */
