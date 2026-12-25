@@ -6,6 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { LLM_PROVIDERS, PROVIDERS } from "./providers";
 import { recordSpend } from "./llm-spend";
+import { lineRows, promptVersion, writerModel, UNKNOWN } from "./line-writer";
 import { buildSource, buildExtractionInput, checkClaims, sourceFrontmatter, renderEvidenceSection, renderSourceSection, sourceText } from "./evidence";
 import { NoCoreIdeaError } from "./empty-capture";
 import { CheckFailedError, UNREADABLE_ANSWER } from "./friendly-error";
@@ -156,6 +157,8 @@ export interface LlmCallOptions {
   maxTokens: number;
   /** Called with the provider's own token count; not called when it sends none. */
   onUsage?: (usage: LlmUsage) => void;
+  /** Called with "provider/model" for the model that answered (see writerModel). */
+  onModel?: (model: string) => void;
 }
 
 export type LlmUsage = { tokensIn: number; tokensOut: number };
@@ -241,6 +244,7 @@ async function callAnthropic(opts: LlmCallOptions, llm: ResolvedLlm): Promise<st
   const u = message.usage;
   // The cached system prompt is input too, read from the cache.
   if (u) reportUsage(opts, u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), u.output_tokens);
+  opts.onModel?.(writerModel(llm.provider, message.model, llm.model));
   // With thinking on, the first block is the thinking block, not the answer.
   const text = message.content.find((b) => b.type === "text");
   return text?.type === "text" ? text.text : "";
@@ -279,8 +283,9 @@ async function callOpenAI(opts: LlmCallOptions, llm: ResolvedLlm): Promise<strin
   if (!res.ok) {
     throw new Error(`[llm:openai] HTTP ${res.status} — ${await res.text()}`);
   }
-  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; usage?: OpenAIUsage };
+  const data = (await res.json()) as { model?: unknown; choices?: Array<{ message?: { content?: string } }>; usage?: OpenAIUsage };
   reportUsage(opts, data.usage?.prompt_tokens, data.usage?.completion_tokens);
+  opts.onModel?.(writerModel(llm.provider, data.model, llm.model));
   return data.choices?.[0]?.message?.content ?? "";
 }
 
@@ -311,8 +316,9 @@ async function callOpenAICompatible(opts: LlmCallOptions, llm: ResolvedLlm, base
   if (!res.ok) {
     throw new Error(`[llm:${llm.provider}] HTTP ${res.status} — ${await res.text()}`);
   }
-  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string | null } }>; usage?: OpenAIUsage };
+  const data = (await res.json()) as { model?: unknown; choices?: Array<{ message?: { content?: string | null } }>; usage?: OpenAIUsage };
   reportUsage(opts, data.usage?.prompt_tokens, data.usage?.completion_tokens);
+  opts.onModel?.(writerModel(llm.provider, data.model, llm.model));
   // Some open models (Qwen3, R1 distills) put their reasoning inline.
   return (data.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "");
 }
@@ -349,10 +355,12 @@ async function callGoogle(opts: LlmCallOptions, llm: ResolvedLlm): Promise<strin
   const data = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+    modelVersion?: unknown;
   };
   const u = data.usageMetadata;
   // Thinking is counted apart from the answer; both are output.
   if (u?.candidatesTokenCount !== undefined) reportUsage(opts, u.promptTokenCount, u.candidatesTokenCount + (u.thoughtsTokenCount ?? 0));
+  opts.onModel?.(writerModel(llm.provider, data.modelVersion, llm.model));
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   return parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
 }
@@ -604,6 +612,8 @@ Before returning:
 
 Return only the JSON object.`;
 
+export const EXTRACT_PROMPT_VERSION = promptVersion("extract", SYSTEM_PROMPT);
+
 // ── Extraction ──
 
 /** Detect how a capture was submitted based on its content shape. */
@@ -627,6 +637,7 @@ export async function extractCapture(
   const source = buildSource(content, { title, url: meta.url, maxChars: MAX_INPUT_CHARS });
   const input = buildExtractionInput(source);
 
+  let model = UNKNOWN;
   const rawText = await callLlm({
     llm,
     apiKey,
@@ -634,6 +645,7 @@ export async function extractCapture(
     user: input,
     maxTokens: MAX_TOKENS,
     onUsage: meta.onUsage,
+    onModel: (m) => { model = m; },
   });
 
   const rawJson = rawText
@@ -649,7 +661,8 @@ export async function extractCapture(
   }
   // Nothing to save: the caller tells the user why instead (XKG-116).
   if (str((parsed as { coreIdea?: unknown } | null)?.coreIdea) === null) throw new NoCoreIdeaError();
-  return normalizeCapture(parsed, source);
+  const capture = normalizeCapture(parsed, source);
+  return capture.useItWhen ? { ...capture, lineWriter: { model, prompt: EXTRACT_PROMPT_VERSION } } : capture;
 }
 
 const CONTENT_TYPES: ContentType[] = [
@@ -691,9 +704,10 @@ export function checkUseItWhen(v: unknown): { line: string; broke: null } | { li
   return text.split(" ").length <= USE_IT_WHEN_MAX_WORDS ? { line: text, broke: null } : { line: null, broke: "too-long" };
 }
 
-/** The frontmatter line for a capture's "Use it when" line; none when it has none. */
+/** The frontmatter rows for a capture's "Use it when" line and what wrote it; none when it has no line. */
 export function frontmatterUseItWhen(capture: ExtractedCapture): string[] {
-  return capture.useItWhen ? [`use_it_when: ${capture.useItWhen}`] : [];
+  if (!capture.useItWhen) return [];
+  return lineRows(capture.useItWhen, capture.lineWriter ?? { model: UNKNOWN, prompt: UNKNOWN });
 }
 
 function strArray(v: unknown): string[] {

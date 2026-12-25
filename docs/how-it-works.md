@@ -21,7 +21,7 @@ capture "The Mom Test: don't ask if your idea is good. Ask about the person's re
 
 xkg pulls out the **core idea**, **key takeaways**, **where to apply it**, and the **capture type**. Each claim is backed by an exact quote from the source, and xkg checks that the quote is really there.
 
-It also writes one **Use it when** line: the kind of situation where the capture helps, in at most 25 words, without naming its topic (for example "Use it when shared work keeps getting dropped because nobody is responsible for it."). The line lets a capture come back later from a different field. It comes from the same model call, so it costs nothing extra. A line that doesn't start with "Use it when" or runs past 25 words is dropped, and an empty capture gets none.
+It also writes one **Use it when** line: the kind of situation where the capture helps, in at most 25 words, without naming its topic (for example "Use it when shared work keeps getting dropped because nobody is responsible for it."). The line lets a capture come back later from a different field. It comes from the same model call, so it costs nothing extra. A line that doesn't start with "Use it when" or runs past 25 words is dropped, and an empty capture gets none. Next to the line, xkg saves which model wrote it (`line_model`, such as `openai/gpt-4o-mini`) and which version of the prompt (`line_prompt`). `line_model` is the model your provider says answered, or the one xkg asked for when it doesn't say. Lines saved before these fields existed read as `unknown`, and their files aren't edited.
 
 Captures saved before the line existed get one from **Your knowledge**: the card shows how many captures it covers and about what it costs on your AI key before anything runs (a model that thinks before it answers can cost more). Tap **Add lines**, and your own model reads each inbox and applied capture (its title, core idea, takeaways, quotes and advice, never the raw capture or source text) and writes the line into the file. Captures that already have a line are skipped without a model call. A capture with nothing reusable gets `use_it_when: none`, so it is skipped next time too. It reads and asks the model about 5 captures at a time, then writes them back to GitHub one after another, a second apart, because GitHub rejects writes to one branch that overlap and limits fast ones. If GitHub still says to slow down, the card pauses with that reason and picks up from the same page. When some captures fail, the card's last line says why, by step (for example "GitHub refused the save (HTTP 409)" or "the model's line was over 25 words"), and a rerun tries them again. The model's answer counts when the JSON comes wrapped in a code fence or a sentence, or the line in quotes or bold, or as a bare line with no JSON. It runs only while the page is open, at most 60 pages an hour, and picks up where it stopped. If your AI provider refuses the key, has no credits for it, or doesn't know the model, the card stops and says what to fix in Settings, and Continue goes on from the same place once it is fixed. Files with Windows line endings keep them. Archived captures are left alone.
 
@@ -220,6 +220,8 @@ source_type: note
 tags: incident-management, alerting, responsibility
 status: inbox
 use_it_when: Use it when shared work keeps getting dropped because nobody in particular is responsible for it.
+line_model: openai/example-model-2026-01-01
+line_prompt: extract-24d43dc0
 source_sha256: 21275782a8bf…
 ---
 
