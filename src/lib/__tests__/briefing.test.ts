@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { briefingCandidate, formatBriefing, selectRanked } from "../briefing";
+import { briefingCandidate, formatBriefing, listsCaptures, lostNote, selectRanked } from "../briefing";
 
 /**
  * The briefing hands the agent captures that may fit the current work. xkg
@@ -91,38 +91,82 @@ describe("briefingCandidate", () => {
 });
 
 describe("selectRanked", () => {
-  it("keeps captures scored 0.3 or more, best first, at most 5", () => {
+  const FEWER_PATH = "inbox/2026-10-21-fewer-tools.md";
+  const five = { limit: 5 };
+
+  it("keeps captures scored 0.3 or more, best first, at most the limit", () => {
     const ranked = [0.9, 0.2, 0.8, 0.7, 0.6, 0.5, 0.4].map((score, i) => ({
       filename: `inbox/2026-10-0${i}-c.md`,
       score,
       reason: `r${i}`,
     }));
     const index = ranked.map((r) => `| 2026-10-01 | C | ${r.filename} | s | t |`).join("\n");
-    const kept = selectRanked(ranked, index);
-    expect(kept.map((r) => r.score)).toEqual([0.9, 0.8, 0.7, 0.6, 0.5]);
+    const { picks, lost } = selectRanked(ranked, index, five);
+    expect(picks.map((r) => r.score)).toEqual([0.9, 0.8, 0.7, 0.6, 0.5]);
+    expect(lost).toBe(0);
   });
 
-  it("drops files the ranker named that are not in the index", () => {
-    const kept = selectRanked(
-      [
-        { filename: "RULES.md", score: 0.9, reason: "x" },
-        { filename: "src/lib/llm.ts", score: 0.9, reason: "x" },
-        { filename: "applied/2026-10-22-dedup.md", score: 0.6, reason: "x" },
-      ],
-      INDEX,
-    );
-    expect(kept.map((r) => r.filename)).toEqual(["applied/2026-10-22-dedup.md"]);
+  it.each([
+    ["an invented file", { filename: "inbox/nope.md", score: 0.9 }],
+    ["a bare folder", { filename: "inbox/", score: 0.9 }],
+    ["a file outside the captures", { filename: "RULES.md", score: 0.9 }],
+    ["a code file", { filename: "src/lib/llm.ts", score: 0.9 }],
+    ["a path that climbs out", { filename: "inbox/../RULES.md", score: 0.9 }],
+    ["a score in text", { filename: FEWER_PATH, score: "high" }],
+    ["a score over 1", { filename: FEWER_PATH, score: 90 }],
+    ["a negative score", { filename: FEWER_PATH, score: -0.5 }],
+    ["no score", { filename: FEWER_PATH }],
+    ["no filename", { score: 0.9 }],
+    ["null", null],
+    ["a number", 3],
+  ])("counts a pick it can't use as lost: %s", (_label, pick) => {
+    expect(selectRanked([pick], INDEX, five)).toEqual({ picks: [], lost: 1 });
   });
 
-  it("lists a capture once when the ranker repeats it", () => {
-    const f = "inbox/2026-10-21-fewer-tools.md";
-    const kept = selectRanked([{ filename: f, score: 0.5, reason: "a" }, { filename: f, score: 0.7, reason: "b" }], INDEX);
-    expect(kept).toEqual([{ filename: f, score: 0.7, reason: "b" }]);
+  it("doesn't count a low score as lost, even for an invented file", () => {
+    const ranked = [{ filename: FEWER_PATH, score: 0.1 }, { filename: "inbox/nope.md", score: 0.29 }];
+    expect(selectRanked(ranked, INDEX, five)).toEqual({ picks: [], lost: 0 });
   });
 
-  it("ignores ranker output that is not a list of results", () => {
-    expect(selectRanked({ filename: "x" }, INDEX)).toEqual([]);
-    expect(selectRanked([{ filename: "inbox/2026-10-21-fewer-tools.md", score: "high" }], INDEX)).toEqual([]);
+  it("uses the caller's cutoff only when it is higher than 0.3", () => {
+    const ranked = [{ filename: FEWER_PATH, score: 0.6 }];
+    expect(selectRanked(ranked, INDEX, { limit: 5, minScore: 0.7 }).picks).toEqual([]);
+    expect(selectRanked([{ filename: FEWER_PATH, score: 0.2 }], INDEX, { limit: 5, minScore: 0 }).picks).toEqual([]);
+  });
+
+  it("lists a capture once when the ranker repeats it, with its best score", () => {
+    const ranked = [{ filename: FEWER_PATH, score: 0.5, reason: "a" }, { filename: FEWER_PATH, score: 0.7, reason: "b" }];
+    expect(selectRanked(ranked, INDEX, five)).toEqual({ picks: [{ filename: FEWER_PATH, score: 0.7, reason: "b" }], lost: 0 });
+  });
+
+  it("counts each lost capture once, and none that is also shown", () => {
+    const ranked = [
+      { filename: "inbox/nope.md", score: 0.9 },
+      { filename: "inbox/nope.md", score: 0.8 },
+      { filename: FEWER_PATH, score: 0.7 },
+      { filename: FEWER_PATH, score: "?" },
+    ];
+    expect(selectRanked(ranked, INDEX, five).lost).toBe(1);
+  });
+
+  it("gives a missing reason as an empty one", () => {
+    expect(selectRanked([{ filename: FEWER_PATH, score: 0.5 }], INDEX, five).picks[0]!.reason).toBe("");
+  });
+});
+
+describe("listsCaptures", () => {
+  it("is true for an index with a capture and false for one with only its header", () => {
+    expect(listsCaptures(INDEX)).toBe(true);
+    expect(listsCaptures("| Date | Capture | Summary |\n|---|---|---|\n")).toBe(false);
+    expect(listsCaptures("")).toBe(false);
+  });
+});
+
+describe("lostNote", () => {
+  it("says how many matches are missing", () => {
+    expect(lostNote(0)).toBe("");
+    expect(lostNote(1)).toBe("\n\nNote: 1 more match couldn't be opened, so this list is incomplete.");
+    expect(lostNote(2)).toBe("\n\nNote: 2 more matches couldn't be opened, so this list is incomplete.");
   });
 });
 
@@ -168,6 +212,12 @@ describe("formatBriefing", () => {
     const rules = long.slice(long.indexOf("## Rules\n") + "## Rules\n".length);
     expect(rules.length).toBeLessThan(1600);
     expect(rules).toContain("call `read_capture` with RULES.md for the rest");
+  });
+
+  it("says after the candidates that the list is incomplete", () => {
+    const partial = formatBriefing([FEWER], "Short rules", 1);
+    expect(partial.indexOf("1 more match couldn't be opened")).toBeGreaterThan(partial.indexOf("### 1. Fewer tools"));
+    expect(partial.indexOf("1 more match couldn't be opened")).toBeLessThan(partial.indexOf("## Rules"));
   });
 
   it("leaves the rules out when there are none", () => {

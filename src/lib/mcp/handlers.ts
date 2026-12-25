@@ -17,27 +17,27 @@
 import { after } from "next/server";
 import type { User } from "@/lib/db";
 import { env } from "@/lib/env";
-import { githubGet, githubPut, githubDelete, readFile, readFileStrict, updateIndexEntry, appendToIndex } from "@/lib/github";
+import { githubGet, githubPut, githubDelete, readFile, readFileStrict, updateIndexEntry, appendToIndex, repoStatus } from "@/lib/github";
 import { recordApplyEvent } from "@/lib/apply-events";
 import { recordSurfaceEvents, recordWhereEvent } from "@/lib/surface-events";
 import { consumeQuota, refundQuota } from "@/lib/rate-limit";
 import { renderEvidenceSection, renderSourceSection, sourceFrontmatter } from "@/lib/evidence";
 import { extractCapture, formatDate, buildIndexRow, rankByRelevance, generateApplicationSuggestions, generatePlan, detectSourceType, filterByDateRange, paginate, pageFooter, matchIndexRows, llmSettings, frontmatterUseItWhen, type LlmUsage } from "@/lib/llm";
 import { failureLine, stepTimer, timingLine } from "@/lib/capture-timing";
-import { llmErrorLink, llmErrorMessage } from "@/lib/friendly-error";
+import { llmErrorLink, llmErrorMessage, CheckFailedError, checkFailedMessage, githubReadMessage, noneOpenedMessage } from "@/lib/friendly-error";
 import { linkCapture } from "@/lib/linking";
 import { matchCapture, whereLine, writeWhereSection } from "@/lib/where";
 import { appendHandoffLog, queueStrongFit } from "@/lib/handoffs";
 import { appliedHandoff, closeHandoff, closedNote, fillApply, outcomeOf, recordAnswer, revertedOn, unknownOutcome, unknownOutcomeReply, type Closed } from "@/lib/handoff-outcomes";
-import { handoffMention, handoffNote, handoffOffer, handoffRows, knownRepos } from "@/lib/handoff-offer";
+import { HANDOFFS_UNCHECKED, handoffMention, handoffNote, handoffOffer, handoffRows, knownRepos } from "@/lib/handoff-offer";
 import { repoName } from "@/lib/code-repos";
 import { applyStats, archiveCapture, checkCapture, clampWeeks, deleteCapture, inboxPage, parseIndexRows, type LinkCheck } from "@/lib/captures";
-import { briefingCandidate, formatBriefing, inboxBriefing, selectRanked, type BriefingCandidate } from "@/lib/briefing";
+import { briefingCandidate, formatBriefing, inboxBriefing, listsCaptures, lostNote, selectRanked } from "@/lib/briefing";
 import { LEDGER_PATH, appendLedgerRow, ledgerHasCommit, markReverted } from "@/lib/ledger";
 import { synthesizeTopic } from "@/lib/synthesis";
 import { saveNewCapture } from "@/lib/capture-file";
 import { recordSetupStep } from "@/lib/setup-steps";
-import type { ExtractedCapture } from "@/lib/types";
+import type { ExtractedCapture, RelevanceResult } from "@/lib/types";
 import { NoCoreIdeaError, noCoreIdeaAgentMessage } from "@/lib/empty-capture";
 import type { ToolName } from "./tools";
 
@@ -146,8 +146,9 @@ export async function handleCapture(user: User, args: { content: string; title?:
   timer.mark("queue");
 
   // Append inbox count as a nudge
-  const inboxRes = await githubGet<Array<{ name: string }>>(user.github_token, user.github_repo, "inbox");
-  const inboxCount = inboxRes.ok && inboxRes.data
+  // The capture is saved by now, so a failed or slow count must not turn into an error.
+  const inboxRes = await githubGet<Array<{ name: string }>>(user.github_token, user.github_repo, "inbox").catch(() => null);
+  const inboxCount = inboxRes?.ok && inboxRes.data
     ? inboxRes.data.filter((f) => f.name.endsWith(".md")).length
     : 0;
   timer.mark("inbox");
@@ -474,56 +475,131 @@ export async function handleDeleteCapture(user: User, args: { filename: string }
 }
 
 /**
- * Captures that fit a task, each with its score, why, idea and takeaways. One
- * LLM call ranks the index. Captures named in `exclude` are taken out of the
- * index first, so they don't use up `max`; fits under `minScore` are dropped
- * before anything is counted as shown.
+ * Runs one step of a capture check. Any failure becomes an error that says the
+ * check didn't finish, so the agent never reads it as "nothing fits". The log
+ * keeps the error's name, kind and status, never its message, which may quote
+ * private text.
  */
-async function taskMatches(
+async function checked<T>(user: User, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    const { name, status, kind } = (err ?? {}) as { name?: string; status?: number; kind?: string };
+    const detail = [kind, status && `HTTP ${status}`].filter(Boolean).join(", ");
+    console.error(`[recall] check failed: ${name ?? "unknown"}${detail ? ` (${detail})` : ""}`);
+    throw new CheckFailedError(checkFailedMessage(err, llmSettings(user).provider), status);
+  }
+}
+
+/**
+ * INDEX.md, or null when there is none yet. A missing index counts only when
+ * the repo itself answers 200: GitHub also says 404 when access to it is gone.
+ */
+async function readIndex(user: User): Promise<string | null> {
+  const repo = user.github_repo!;
+  let file: { content: string } | null;
+  try {
+    file = await readFileStrict(user.github_token, repo, "INDEX.md");
+  } catch (err) {
+    const { status } = (err ?? {}) as { status?: number };
+    throw new CheckFailedError(githubReadMessage(status, repo), status, "github");
+  }
+  if (file) return file.content;
+  const status = await repoStatus(user.github_token, repo);
+  if (status !== 200) throw new CheckFailedError(githubReadMessage(status, repo), status, "github");
+  return null;
+}
+
+/** RULES.md, empty when there is none. A failed read says so instead of hiding the captures. */
+async function readRules(user: User): Promise<string> {
+  try {
+    return (await readFileStrict(user.github_token, user.github_repo!, "RULES.md"))?.content ?? "";
+  } catch {
+    return "Your rules couldn't be read from GitHub this time.";
+  }
+}
+
+type FoundCapture = RelevanceResult & { content: string };
+
+/**
+ * The one check behind every path: rank the index against `context`, keep the
+ * picks that can be used and open the first `open` of them. One LLM call.
+ *
+ * null: the library is empty. `found: []`: it was checked and nothing fits.
+ * Anything that couldn't be checked throws. `lost` counts the picks that were
+ * unusable or couldn't be opened.
+ *
+ * Captures named in `exclude` leave the index before ranking, so they don't
+ * use up `limit`.
+ */
+async function findCaptures(
   user: User,
   context: string,
-  max: number,
-  exclude: string[] = [],
-  minScore = 0,
-): Promise<{ found: number; text: string } | string> {
-  const existing = await readFile(user.github_token, user.github_repo!, "INDEX.md");
-  if (!existing) return "No captures yet. Use the capture tool to build your knowledge base.";
+  opts: { limit: number; exclude?: string[]; minScore?: number; open?: number },
+): Promise<{ found: FoundCapture[]; lost: number } | null> {
+  return checked(user, async () => {
+    const index = await readIndex(user);
+    if (index === null || !listsCaptures(index)) return null;
 
-  // Index rows link their capture as ](inbox/name.md)
-  const skip = exclude.map((f) => (f.includes("/") ? `](${f})` : `/${f})`));
-  const index = skip.length ? existing.content.split("\n").filter((l) => !skip.some((k) => l.includes(k))).join("\n") : existing.content;
-  const ranked = (await rankByRelevance(user.llm_api_key!, context, index, max, llmSettings(user)))
-    .filter((r) => r.score >= minScore && !exclude.includes(r.filename));
-  if (ranked.length === 0) return "";
+    // Excluded by path or by bare name; index rows link a capture as ](inbox/name.md)
+    const links = (opts.exclude ?? []).map((e) => (e.includes("/") ? `](${e})` : `/${e})`));
+    const excluded = (text: string) => links.some((k) => text.includes(k));
+    const unseen = links.length ? index.split("\n").filter((l) => !excluded(l)).join("\n") : index;
+    if (!listsCaptures(unseen)) return { found: [], lost: 0 };
 
-  // Read top captures in parallel
-  const captures = await Promise.all(
-    ranked.map(async (r) => {
-      const file = await readFile(user.github_token, user.github_repo!, r.filename);
-      if (!file) return null;
+    const ranked = await rankByRelevance(user.llm_api_key!, context, unseen, opts.limit, llmSettings(user));
+    const fresh = ranked.filter((r) => {
+      const name = (r as { filename?: unknown } | null)?.filename;
+      return typeof name !== "string" || !excluded(`](${name})`);
+    });
+    // Checked against the full index, so a pick the caller already saw is dropped, not lost
+    const { picks, lost } = selectRanked(fresh, index, opts);
 
-      // Extract core idea and takeaways for a compact summary
-      const coreMatch = file.content.match(/## Core idea\n([\s\S]*?)(?=\n##)/);
-      const takeawaysMatch = file.content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/);
-      const coreIdea = coreMatch?.[1]?.trim() ?? "";
-      const takeaways = takeawaysMatch?.[1]?.trim() ?? "";
+    const opened = picks.slice(0, opts.open ?? opts.limit);
+    const read = await Promise.all(
+      opened.map(async (r) => {
+        const file = await readFile(user.github_token, user.github_repo!, r.filename).catch(() => null);
+        return file?.content.trim() ? { ...r, content: file.content } : null;
+      }),
+    );
+    const found = read.filter((c): c is FoundCapture => c !== null);
+    const missing = lost + opened.length - found.length;
+    if (missing) console.error(`[recall] ${missing} pick(s) not opened`);
+    if (!found.length && missing) throw new CheckFailedError(noneOpenedMessage(missing), undefined, "none-opened");
+    return { found, lost: missing };
+  });
+}
 
-      return `### ${r.filename} (relevance: ${Math.round(r.score * 100)}%)\n**Why relevant:** ${r.reason}\n**Core idea:** ${coreIdea}\n**Takeaways:**\n${takeaways}`;
-    }),
-  );
+const EMPTY_LIBRARY = "No captures yet. Use the capture tool to build your knowledge base.";
 
-  const valid = captures.filter((c): c is string => c !== null);
-  await recordSurfaceEvents(user.id, ranked.filter((_, i) => captures[i] !== null).map((r) => r.filename), "recall");
-  return { found: valid.length, text: valid.join("\n\n---\n\n") };
+/** The two parts of a capture that a match shows. */
+function ideaAndTakeaways(content: string): { coreIdea: string; takeaways: string } {
+  return {
+    coreIdea: content.match(/## Core idea\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "",
+    takeaways: content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/)?.[1]?.trim() ?? "",
+  };
+}
+
+/** A capture's score, why, idea and takeaways, as the mid-task briefing lists it. */
+function matchSummary(r: FoundCapture): string {
+  const { coreIdea, takeaways } = ideaAndTakeaways(r.content);
+  return `### ${r.filename} (relevance: ${Math.round(r.score * 100)}%)\n**Why relevant:** ${r.reason}\n**Core idea:** ${coreIdea}\n**Takeaways:**\n${takeaways}`;
+}
+
+/** Counts what a mid-task check found as shown, and lists it. */
+async function showMatches(user: User, result: { found: FoundCapture[]; lost: number }): Promise<string> {
+  await recordSurfaceEvents(user.id, result.found.map((r) => r.filename), "recall");
+  return result.found.map(matchSummary).join("\n\n---\n\n") + lostNote(result.lost);
 }
 
 export async function handleRecall(user: User, args: { context: string; max_results?: number }): Promise<string> {
   if (!user.github_repo) return "Knowledge repo not configured.";
   if (!user.llm_api_key) return "API key not configured.";
 
-  const matches = await taskMatches(user, args.context, Math.min(args.max_results ?? 5, 10));
-  if (typeof matches === "string") return matches || `No relevant captures found for: "${args.context}"`;
-  return `Found ${matches.found} relevant capture(s) for: "${args.context}"\n\n${matches.text}`;
+  const result = await findCaptures(user, args.context, { limit: Math.min(args.max_results ?? 5, 10) });
+  if (!result) return EMPTY_LIBRARY;
+  if (!result.found.length) return `No relevant captures found for: "${args.context}"`;
+  return `Found ${result.found.length} relevant capture(s) for: "${args.context}"\n\n${await showMatches(user, result)}`;
 }
 
 export async function handleSynthesize(user: User, args: { tag: string }): Promise<string> {
@@ -578,11 +654,11 @@ export async function handleBriefing(
   if (!task && !context) {
     if (repo) return offer ?? `No captures are waiting for ${repo}.`;
     // Nothing to rank against, as in a chat app: show what's waiting in the inbox.
-    // Strict, so a GitHub outage is an error and never an "empty" inbox.
-    const index = await readFileStrict(user.github_token, user.github_repo, "INDEX.md");
+    // readIndex, so a GitHub outage is an error and never an "empty" inbox.
+    const index = await readIndex(user);
     // Rows are appended, and parseIndexRows sorts by date only (stable), so
     // reversing first puts the latest capture of a day first.
-    const rows = index ? parseIndexRows(index.content.split("\n").reverse().join("\n")) : null;
+    const rows = index !== null ? parseIndexRows(index.split("\n").reverse().join("\n")) : null;
     const handoffs = await handoffRows(user);
     const today = formatDate();
     const { text, shown } = inboxBriefing(rows, {
@@ -595,33 +671,27 @@ export async function handleBriefing(
   const withOffer = (text: string) => (offer ? `${offer}\n\n${text}` : text);
 
   if (!user.llm_api_key) return withOffer("API key not configured.");
-  if (task) return withOffer(await taskBriefing(user, task, args));
-
-  const existing = await readFile(user.github_token, user.github_repo, "INDEX.md");
-  if (!existing) return withOffer("No captures yet. Build your knowledge base with the capture tool first.");
-
-  // 1. Rank captures against the project (the only LLM call: xkg can't see the code,
-  //    so the agent decides where each candidate applies)
-  const ranked = await rankByRelevance(user.llm_api_key, args.project_context!, existing.content, 5, llmSettings(user));
-
-  // 2. Read the candidates in parallel, skipping any that can no longer be read
-  const candidates = await Promise.all(
-    selectRanked(ranked, existing.content).map(async (r) => {
-      const file = await readFile(user.github_token, user.github_repo!, r.filename);
-      return file ? briefingCandidate(r.filename, r.score, r.reason, file.content) : null;
-    }),
-  );
-
-  // 3. Read rules (if requested)
-  let rules = "";
-  if (args.include_rules !== false) {
-    const rulesFile = await readFile(user.github_token, user.github_repo, "RULES.md");
-    rules = rulesFile?.content ?? "";
+  try {
+    return withOffer(task ? await taskBriefing(user, task, args) : await projectBriefing(user, args));
+  } catch (err) {
+    // A handoff that is waiting stays visible next to the failure; alone, the failure is a tool error.
+    if (offer && offer !== HANDOFFS_UNCHECKED && err instanceof CheckFailedError) return withOffer(err.message);
+    throw err;
   }
+}
 
-  const shown = candidates.filter((c): c is BriefingCandidate => c !== null);
+/**
+ * Session-start briefing: ranks captures against the project. That is the only
+ * LLM call: xkg can't see the code, so the agent decides where each one applies.
+ */
+async function projectBriefing(user: User, args: { project_context?: string; include_rules?: boolean }): Promise<string> {
+  const result = await findCaptures(user, args.project_context!, { limit: 5 });
+  if (!result) return "No captures yet. Build your knowledge base with the capture tool first.";
+
+  const rules = args.include_rules !== false ? await readRules(user) : "";
+  const shown = result.found.map((r) => briefingCandidate(r.filename, r.score, r.reason, r.content));
   await recordSurfaceEvents(user.id, shown.map((c) => c.filename), "briefing");
-  return withOffer(formatBriefing(shown, rules));
+  return formatBriefing(shown, rules, result.lost);
 }
 
 /** Names only: anything that isn't a short one-line string, such as pasted code, is dropped. */
@@ -643,23 +713,21 @@ async function taskBriefing(
   if (args.project_context?.trim()) context.push(`Project: ${args.project_context.trim()}`);
   const limit = Math.min(Math.max(Math.trunc(Number(args.limit) || 5), 1), 10);
 
-  const matches = await taskMatches(user, context.join("\n"), limit, names(args.exclude, 200), Number(args.min_score) || 0);
-  if (typeof matches === "string") return matches || `No captures fit: "${task}"`;
+  const result = await findCaptures(user, context.join("\n"), { limit, exclude: names(args.exclude, 200), minScore: Number(args.min_score) || 0 });
+  if (!result) return EMPTY_LIBRARY;
+  if (!result.found.length) return `No captures fit: "${task}"`;
 
   let rules = "";
   if (args.include_rules === true) {
-    const rulesFile = await readFile(user.github_token, user.github_repo!, "RULES.md");
-    if (rulesFile?.content.trim()) rules = `\n\n## Rules\n${rulesFile.content.trim()}`;
+    const text = (await readRules(user)).trim();
+    if (text) rules = `\n\n## Rules\n${text}`;
   }
-  return `${matches.found} capture(s) may fit: "${task}". Check each one against the code before you suggest it.\n\n${matches.text}${rules}\n\n---\n${APPLY_HINT}`;
+  return `${result.found.length} capture(s) may fit: "${task}". Check each one against the code before you suggest it.\n\n${await showMatches(user, result)}${rules}\n\n---\n${APPLY_HINT}`;
 }
 
 export async function handleApplyToContext(user: User, args: { task: string; stack?: string; files?: string[]; code_snippet?: string }): Promise<string> {
   if (!user.github_repo) return "Knowledge repo not configured.";
   if (!user.llm_api_key) return "API key not configured.";
-
-  const existing = await readFile(user.github_token, user.github_repo, "INDEX.md");
-  if (!existing) return "No captures yet.";
 
   // Build a rich task context from all provided info
   const contextParts = [`Task: ${args.task}`];
@@ -668,32 +736,23 @@ export async function handleApplyToContext(user: User, args: { task: string; sta
   if (args.code_snippet) contextParts.push(`Code:\n\`\`\`\n${args.code_snippet}\n\`\`\``);
   const taskContext = contextParts.join("\n");
 
-  // Find relevant captures
-  const ranked = await rankByRelevance(user.llm_api_key, taskContext, existing.content, 7, llmSettings(user));
-  if (ranked.length === 0) return `No relevant captures found for this task context.`;
-
-  // Read capture contents
-  const contents = await Promise.all(
-    ranked.map(async (r) => {
-      const file = await readFile(user.github_token, user.github_repo!, r.filename);
-      return file ? { filename: r.filename, content: file.content } : null;
-    }),
-  );
-  const validContents = contents.filter((c): c is { filename: string; content: string } => c !== null);
-
-  if (validContents.length === 0) return "Could not read relevant captures.";
+  const result = await findCaptures(user, taskContext, { limit: 7 });
+  if (!result) return "No captures yet.";
+  if (!result.found.length) return `No relevant captures found for this task context.`;
 
   // Generate application suggestions; the filename lets the agent apply_capture the one it used
-  const suggestions = await generateApplicationSuggestions(
-    user.llm_api_key,
-    taskContext,
-    validContents.map((c) => `File: ${c.filename}\n${c.content}`),
-    llmSettings(user),
+  const suggestions = await checked(user, () =>
+    generateApplicationSuggestions(
+      user.llm_api_key!,
+      taskContext,
+      result.found.map((c) => `File: ${c.filename}\n${c.content}`),
+      llmSettings(user),
+    ),
   );
   // Only once the agent gets an answer with the captures in it.
   await recordSetupStep(user.id, "shown");
-  const considered = validContents.map((c) => `\`${c.filename}\``).join(", ");
-  return `${suggestions}\n\n---\nCaptures considered: ${considered}\n${APPLY_HINT}`;
+  const considered = result.found.map((c) => `\`${c.filename}\``).join(", ");
+  return `${suggestions}\n\n---\nCaptures considered: ${considered}${lostNote(result.lost)}\n${APPLY_HINT}`;
 }
 
 export async function handleGeneratePlan(
@@ -791,27 +850,19 @@ export async function handleVaultScan(
   if (!user.github_repo) return "";
   if (!user.llm_api_key) return "";
 
-  const existing = await readFile(user.github_token, user.github_repo, "INDEX.md");
-  if (!existing) return "";
+  // A strong fit only (0.7), not one already surfaced this session, and only
+  // the top one: the vault is ambient, not a flood.
+  const result = await findCaptures(user, args.activity_context, {
+    limit: 3,
+    open: 1,
+    minScore: 0.7,
+    exclude: names(args.session_surfaced, Infinity),
+  });
+  const topMatch = result?.found[0];
+  if (!result || !topMatch) return "";
 
-  // Search all captures — INDEX.md covers inbox, applied, and archived
-  const ranked = await rankByRelevance(user.llm_api_key, args.activity_context, existing.content, 3, llmSettings(user));
-
-  // Filter: score >= 0.7 and not already surfaced this session
-  const surfaced = new Set(args.session_surfaced ?? []);
-  const matches = ranked.filter((r) => r.score >= 0.7 && !surfaced.has(r.filename));
-
-  if (matches.length === 0) return "";
-
-  // Surface the top match only — vault is ambient, not a flood
-  const topMatch = matches[0]!;
-  const file = await readFile(user.github_token, user.github_repo, topMatch.filename);
-  if (!file) return "";
-
-  const coreMatch = file.content.match(/## Core idea\n([\s\S]*?)(?=\n##)/);
-  const takeawaysMatch = file.content.match(/## Key takeaways\n([\s\S]*?)(?=\n##)/);
-  const coreIdea = coreMatch?.[1]?.trim() ?? "";
-  const firstTakeaway = takeawaysMatch?.[1]?.split("\n").find((l) => l.startsWith("- ")) ?? "";
+  const { coreIdea, takeaways } = ideaAndTakeaways(topMatch.content);
+  const firstTakeaway = takeaways.split("\n").find((l) => l.startsWith("- ")) ?? "";
   const basename = topMatch.filename.split("/").pop() ?? topMatch.filename;
   await recordSurfaceEvents(user.id, [topMatch.filename], "vault");
 
@@ -821,7 +872,7 @@ export async function handleVaultScan(
 ${coreIdea}
 ${firstTakeaway}
 
-If you apply it, filename: \`${basename}\`. ${APPLY_HINT}`;
+If you apply it, filename: \`${basename}\`. ${APPLY_HINT}${lostNote(result.lost)}`;
 }
 
 export async function handleCurate(

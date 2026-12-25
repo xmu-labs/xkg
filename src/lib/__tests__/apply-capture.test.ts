@@ -230,8 +230,8 @@ describe("apply_capture counts on the server", () => {
 
 describe("apply_to_context", () => {
   it("names the captures it used and asks the agent to apply_capture after committing", async () => {
-    readFile.mockImplementation((_t: string, _r: string, path: string) =>
-      path === "INDEX.md" ? { content: "index", sha: "i" } : { content: `body of ${path}`, sha: "c" });
+    readFile.mockImplementation(async (_t: string, _r: string, path: string) =>
+      path === "INDEX.md" ? { content: "| [x](inbox/2026-10-01-x.md) |", sha: "i" } : { content: `body of ${path}`, sha: "c" });
     rankByRelevance.mockResolvedValue([{ filename: "inbox/2026-10-01-x.md", score: 0.9 }]);
     generateApplicationSuggestions.mockResolvedValue("Change src/a.ts.");
 
